@@ -1,0 +1,1041 @@
+package org.telegram.ui.liquidglass
+
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Uniform contract constants and AGSL shaders for the Liquid Glass design system.
+ *
+ * AGSL Safety Rule:
+ * - Live RenderEffect shaders declare `uniform shader uTexture;` and are ONLY ever bound
+ *   through `RenderEffect.createRuntimeShaderEffect(shader, "uTexture")`.
+ * - Standalone shaders do NOT declare `uniform shader` and are safe for `ShaderBrush(RuntimeShader)`.
+ * - Every `RuntimeShader(...)` construction and uniform mutation is wrapped in `runCatching`.
+ */
+object LightweightGlassUniforms {
+    const val TEXTURE = "uTexture"
+    const val SIZE = "uSize"
+    const val ORIGIN = "uOrigin"
+    const val DPR = "uDpr"
+    const val CORNER_RADIUS = "uCornerRadius"
+    const val CORNER_RADII = "uCornerRadii"
+    const val THICKNESS = "uThickness"
+    const val REFRACTIVE_INDEX = "uRefractiveIndex"
+    const val CHROMATIC_ABERRATION = "uChromaticAberration"
+    const val LIGHT_DIRECTION = "uLightDirection"
+    const val LIGHT_INTENSITY = "uLightIntensity"
+    const val FRESNEL_STRENGTH = "uFresnelStrength"
+    const val EDGE_ABSORPTION = "uEdgeAbsorption"
+    const val SATURATION = "uSaturation"
+    const val GLASS_COLOR = "uGlassColor"
+
+    val ALL: List<String> = listOf(
+        TEXTURE, SIZE, ORIGIN, DPR, CORNER_RADIUS, CORNER_RADII, THICKNESS,
+        REFRACTIVE_INDEX, CHROMATIC_ABERRATION, LIGHT_DIRECTION, LIGHT_INTENSITY,
+        FRESNEL_STRENGTH, EDGE_ABSORPTION, SATURATION, GLASS_COLOR
+    )
+
+    val STANDALONE: List<String> = ALL.filter { it != TEXTURE }
+}
+
+object LiquidGlassOpticalUniforms {
+    const val TEXTURE = "uTexture"
+    const val SIZE = "uSize"
+    const val ORIGIN = "uOrigin"
+    const val DPR = "uDpr"
+    const val SHAPE_0 = "uShape0"
+    const val SHAPE_1 = "uShape1"
+    const val SHAPE_2 = "uShape2"
+    const val SHAPE_RADII = "uShapeRadii"
+    const val SHAPE_COUNT = "uShapeCount"
+    const val SMOOTH_K = "uSmoothK"
+    const val TOUCH_POSITION = "uTouchPosition"
+    const val TOUCH_INTENSITY = "uTouchIntensity"
+    const val THICKNESS = "uThickness"
+    const val REFRACTIVE_INDEX = "uRefractiveIndex"
+    const val CHROMATIC_ABERRATION = "uChromaticAberration"
+    const val LIGHT_DIRECTION = "uLightDirection"
+    const val LIGHT_INTENSITY = "uLightIntensity"
+    const val FRESNEL_STRENGTH = "uFresnelStrength"
+    const val EDGE_ABSORPTION = "uEdgeAbsorption"
+    const val SATURATION = "uSaturation"
+    const val GLASS_COLOR = "uGlassColor"
+
+    val ALL: List<String> = listOf(
+        TEXTURE, SIZE, ORIGIN, DPR, SHAPE_0, SHAPE_1, SHAPE_2, SHAPE_RADII,
+        SHAPE_COUNT, SMOOTH_K, TOUCH_POSITION, TOUCH_INTENSITY, THICKNESS,
+        REFRACTIVE_INDEX, CHROMATIC_ABERRATION, LIGHT_DIRECTION, LIGHT_INTENSITY,
+        FRESNEL_STRENGTH, EDGE_ABSORPTION, SATURATION, GLASS_COLOR
+    )
+
+    val STANDALONE: List<String> = ALL.filter { it != TEXTURE }
+}
+
+object InteractiveIndicatorUniforms {
+    const val TEXTURE = "uTexture"
+    const val SIZE = "uSize"
+    const val ORIGIN = "uOrigin"
+    const val GLASS_COLOR = "uGlassColor"
+    const val LIGHT_DIRECTION = "uLightDirection"
+    const val LIGHT_INTENSITY = "uLightIntensity"
+    const val AMBIENT_STRENGTH = "uAmbientStrength"
+    const val SATURATION = "uSaturation"
+    const val CHROMATIC_ABERRATION = "uChromaticAberration"
+    const val CORNER_RADIUS = "uCornerRadius"
+    const val DPR = "uDpr"
+    const val GLOW_INTENSITY = "uGlowIntensity"
+    const val INTERACTION_INTENSITY = "uInteractionIntensity"
+    const val HAS_BACKGROUND = "uHasBackground"
+    const val AMBIENT_RIM = "uAmbientRim"
+    const val BASE_ALPHA_MULTIPLIER = "uBaseAlphaMultiplier"
+    const val EDGE_ALPHA_MULTIPLIER = "uEdgeAlphaMultiplier"
+    const val RIM_THICKNESS = "uRimThickness"
+    const val RIM_SMOOTHING = "uRimSmoothing"
+    const val EDGE_ABSORPTION = "uEdgeAbsorption"
+    const val TEX_BOUNDS = "uTexBounds"
+    const val VISIBILITY = "uVisibility"
+
+    val ALL: List<String> = listOf(
+        TEXTURE,
+        SIZE,
+        ORIGIN,
+        GLASS_COLOR,
+        LIGHT_DIRECTION,
+        LIGHT_INTENSITY,
+        AMBIENT_STRENGTH,
+        SATURATION,
+        CHROMATIC_ABERRATION,
+        CORNER_RADIUS,
+        DPR,
+        GLOW_INTENSITY,
+        INTERACTION_INTENSITY,
+        HAS_BACKGROUND,
+        AMBIENT_RIM,
+        BASE_ALPHA_MULTIPLIER,
+        EDGE_ALPHA_MULTIPLIER,
+        RIM_THICKNESS,
+        RIM_SMOOTHING,
+        EDGE_ABSORPTION,
+        TEX_BOUNDS,
+        VISIBILITY
+    )
+}
+
+object ProgressiveBlurUniforms {
+    const val TEXTURE = "uTexture"
+    const val SIZE = "uSize"
+    const val DIRECTION = "uDirection"
+    const val MAX_SIGMA = "uMaxSigma"
+    const val FALLOFF = "uFalloff"
+    const val EDGE_MODE = "uEdgeMode"
+
+    val ALL: List<String> = listOf(
+        TEXTURE, SIZE, DIRECTION, MAX_SIGMA, FALLOFF, EDGE_MODE
+    )
+}
+
+object LiquidGlassShaders {
+
+    /**
+     * 1. LIGHTWEIGHT_GLASS_AGSL — Live RenderEffect shader for dock capsule, cards, and panels.
+     */
+    const val LIGHTWEIGHT_GLASS_AGSL: String = """
+        uniform shader uTexture;
+        uniform float2 uSize;
+        uniform float2 uOrigin;
+        uniform float uDpr;
+        uniform float uCornerRadius;
+        uniform float4 uCornerRadii;
+        uniform float uThickness;
+        uniform float uRefractiveIndex;
+        uniform float uChromaticAberration;
+        uniform float2 uLightDirection;
+        uniform float uLightIntensity;
+        uniform float uFresnelStrength;
+        uniform float uEdgeAbsorption;
+        uniform float uSaturation;
+        uniform float4 uGlassColor;
+
+        float selectCornerRadius(float2 p) {
+            float hasRadii = uCornerRadii.x + uCornerRadii.y + uCornerRadii.z + uCornerRadii.w;
+            if (hasRadii <= 0.001) {
+                return uCornerRadius;
+            }
+            if (p.x >= 0.0) {
+                return p.y < 0.0 ? uCornerRadii.y : uCornerRadii.z;
+            } else {
+                return p.y < 0.0 ? uCornerRadii.x : uCornerRadii.w;
+            }
+        }
+
+        float sdRoundedBox(float2 p, float2 halfSize, float r) {
+            float clampedR = min(r, min(halfSize.x, halfSize.y));
+            float2 q = abs(p) - halfSize + clampedR;
+            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - clampedR;
+        }
+
+        float2 sdNormal(float2 p, float2 halfSize, float r) {
+            float eps = 1.0;
+            float dx = sdRoundedBox(p + float2(eps, 0.0), halfSize, r) - sdRoundedBox(p - float2(eps, 0.0), halfSize, r);
+            float dy = sdRoundedBox(p + float2(0.0, eps), halfSize, r) - sdRoundedBox(p - float2(0.0, eps), halfSize, r);
+            float2 g = float2(dx, dy);
+            float len = length(g);
+            return len > 0.0001 ? g / len : float2(0.0, -1.0);
+        }
+
+        float3 applySaturation(float3 color, float sat) {
+            float lum = dot(color, float3(0.2126, 0.7152, 0.0722));
+            return clamp(mix(float3(lum), color, sat), 0.0, 1.0);
+        }
+
+        half4 main(float2 fragCoord) {
+            float dpr = max(uDpr, 1.0);
+            float2 local = fragCoord - uOrigin;
+            float2 halfSize = max(uSize * 0.5, float2(1.0));
+            float2 p = local - halfSize;
+
+            float r = selectCornerRadius(p);
+            float sd = sdRoundedBox(p, halfSize, r);
+            float aa = 1.2;
+            float mask = 1.0 - smoothstep(-aa, aa, sd);
+            if (mask <= 0.001) {
+                return uTexture.eval(fragCoord);
+            }
+
+            float thicknessPx = max(uThickness * dpr, 2.0);
+            float edgeDist = clamp(-sd, 0.0, thicknessPx);
+            float edgeT = 1.0 - (edgeDist / thicknessPx);
+            float bevelCurve = edgeT * edgeT * (3.0 - 2.0 * edgeT);
+
+            float2 n2 = sdNormal(p, halfSize, r);
+            float refractScale = max(uRefractiveIndex - 1.0, 0.0) * thicknessPx * 0.58 * bevelCurve;
+            float2 refractOffset = -n2 * refractScale;
+
+            float caOffset = uChromaticAberration * dpr * 2.8 * bevelCurve;
+            float2 maxCoord = max(uOrigin + uSize - float2(1.0), uOrigin + float2(1.0));
+
+            float2 coordR = clamp(fragCoord + refractOffset - n2 * caOffset, uOrigin, maxCoord);
+            float2 coordG = clamp(fragCoord + refractOffset, uOrigin, maxCoord);
+            float2 coordB = clamp(fragCoord + refractOffset + n2 * caOffset, uOrigin, maxCoord);
+
+            half4 sR = uTexture.eval(coordR);
+            half4 sG = uTexture.eval(coordG);
+            half4 sB = uTexture.eval(coordB);
+            float3 baseColor = float3(sR.r, sG.g, sB.b);
+            baseColor = applySaturation(baseColor, uSaturation);
+
+            // Blend subtle optical glass tint
+            float3 tinted = mix(baseColor, uGlassColor.rgb, clamp(uGlassColor.a, 0.0, 1.0));
+
+            // Edge absorption / meniscus depth darkening
+            float absorption = uEdgeAbsorption * smoothstep(0.0, 1.0, edgeT);
+            tinted *= (1.0 - absorption);
+
+            // Dual specular highlights (key + opposing kick) + Fresnel rim
+            float2 lightDir = normalize(length(uLightDirection) > 0.001 ? uLightDirection : float2(0.0, -1.0));
+            float rimWidth = max(1.6 * dpr, 1.5);
+            float rimBand = smoothstep(rimWidth * 1.9, 0.0, -sd);
+
+            float ndlKey = max(dot(n2, lightDir), 0.0);
+            float ndlKick = max(dot(n2, -lightDir), 0.0);
+            float specKey = pow(max(ndlKey, 0.0001), 3.0) * uLightIntensity * 0.58 * rimBand;
+            float specKick = pow(max(ndlKick, 0.0001), 4.0) * uLightIntensity * 0.28 * rimBand;
+
+            float fresnel = pow(max(edgeT, 0.0001), 3.2) * uFresnelStrength * 0.34;
+            float hairline = (1.0 - smoothstep(0.0, max(1.1 * dpr, 1.0), abs(sd + 0.5 * dpr))) * (0.24 + 0.32 * ndlKey);
+
+            float3 outRgb = clamp(tinted + float3(specKey + specKick + fresnel * 0.55 + hairline * 0.65), 0.0, 1.0);
+            return half4(outRgb * mask, mask);
+        }
+    """
+
+    /**
+     * Standalone (no `uniform shader`) counterpart of LIGHTWEIGHT_GLASS_AGSL, safe for ShaderBrush.
+     */
+    const val LIGHTWEIGHT_GLASS_STANDALONE_AGSL: String = """
+        uniform float2 uSize;
+        uniform float2 uOrigin;
+        uniform float uDpr;
+        uniform float uCornerRadius;
+        uniform float4 uCornerRadii;
+        uniform float uThickness;
+        uniform float uRefractiveIndex;
+        uniform float uChromaticAberration;
+        uniform float2 uLightDirection;
+        uniform float uLightIntensity;
+        uniform float uFresnelStrength;
+        uniform float uEdgeAbsorption;
+        uniform float uSaturation;
+        uniform float4 uGlassColor;
+
+        float selectCornerRadius(float2 p) {
+            float hasRadii = uCornerRadii.x + uCornerRadii.y + uCornerRadii.z + uCornerRadii.w;
+            if (hasRadii <= 0.001) {
+                return uCornerRadius;
+            }
+            if (p.x >= 0.0) {
+                return p.y < 0.0 ? uCornerRadii.y : uCornerRadii.z;
+            } else {
+                return p.y < 0.0 ? uCornerRadii.x : uCornerRadii.w;
+            }
+        }
+
+        float sdRoundedBox(float2 p, float2 halfSize, float r) {
+            float clampedR = min(r, min(halfSize.x, halfSize.y));
+            float2 q = abs(p) - halfSize + clampedR;
+            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - clampedR;
+        }
+
+        float2 sdNormal(float2 p, float2 halfSize, float r) {
+            float eps = 1.0;
+            float dx = sdRoundedBox(p + float2(eps, 0.0), halfSize, r) - sdRoundedBox(p - float2(eps, 0.0), halfSize, r);
+            float dy = sdRoundedBox(p + float2(0.0, eps), halfSize, r) - sdRoundedBox(p - float2(0.0, eps), halfSize, r);
+            float2 g = float2(dx, dy);
+            float len = length(g);
+            return len > 0.0001 ? g / len : float2(0.0, -1.0);
+        }
+
+        half4 main(float2 fragCoord) {
+            float dpr = max(uDpr, 1.0);
+            float2 local = fragCoord - uOrigin;
+            float2 halfSize = max(uSize * 0.5, float2(1.0));
+            float2 p = local - halfSize;
+
+            float r = selectCornerRadius(p);
+            float sd = sdRoundedBox(p, halfSize, r);
+            float mask = 1.0 - smoothstep(-1.0, 1.0, sd);
+            if (mask <= 0.001) {
+                return half4(0.0);
+            }
+
+            float thicknessPx = max(uThickness * dpr, 2.0);
+            float edgeT = 1.0 - clamp(-sd / thicknessPx, 0.0, 1.0);
+            float2 n2 = sdNormal(p, halfSize, r);
+            float2 lightDir = normalize(length(uLightDirection) > 0.001 ? uLightDirection : float2(0.0, -1.0));
+
+            float ndlKey = max(dot(n2, lightDir), 0.0);
+            float ndlKick = max(dot(n2, -lightDir), 0.0);
+            float rimBand = smoothstep(max(2.2 * dpr, 2.0), 0.0, -sd);
+            float spec = (pow(max(ndlKey, 0.0001), 3.0) * 0.55 + pow(max(ndlKick, 0.0001), 4.0) * 0.25) * uLightIntensity * rimBand;
+            float fresnel = pow(max(edgeT, 0.0001), 3.0) * uFresnelStrength * 0.30;
+            float caHint = uChromaticAberration * rimBand * 0.08;
+            float absorption = 1.0 - uEdgeAbsorption * edgeT;
+
+            float3 col = clamp(uGlassColor.rgb * absorption + float3(spec + fresnel + caHint, spec + fresnel, spec + fresnel - caHint * 0.5), 0.0, 1.0);
+            float a = clamp(uGlassColor.a + spec * 0.65 + fresnel * 0.5, 0.0, 1.0) * mask;
+            return half4(col * a, a);
+        }
+    """
+
+    /**
+     * 2. LIQUID_GLASS_OPTICAL_AGSL — Metaball / merging liquid glass shapes with smooth-minimum SDF
+     * and touch ripple wave.
+     */
+    const val LIQUID_GLASS_OPTICAL_AGSL: String = """
+        uniform shader uTexture;
+        uniform float2 uSize;
+        uniform float2 uOrigin;
+        uniform float uDpr;
+        uniform float4 uShape0;
+        uniform float4 uShape1;
+        uniform float4 uShape2;
+        uniform float3 uShapeRadii;
+        uniform float uShapeCount;
+        uniform float uSmoothK;
+        uniform float2 uTouchPosition;
+        uniform float uTouchIntensity;
+        uniform float uThickness;
+        uniform float uRefractiveIndex;
+        uniform float uChromaticAberration;
+        uniform float2 uLightDirection;
+        uniform float uLightIntensity;
+        uniform float uFresnelStrength;
+        uniform float uEdgeAbsorption;
+        uniform float uSaturation;
+        uniform float4 uGlassColor;
+
+        float sdRoundedRect(float2 p, float2 halfSize, float r) {
+            float clampedR = min(r, min(halfSize.x, halfSize.y));
+            float2 q = abs(p) - halfSize + clampedR;
+            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - clampedR;
+        }
+
+        float smin(float a, float b, float k) {
+            float safeK = max(k, 0.001);
+            float h = clamp(0.5 + 0.5 * (b - a) / safeK, 0.0, 1.0);
+            return mix(b, a, h) - safeK * h * (1.0 - h);
+        }
+
+        float sceneSdf(float2 local) {
+            float d = sdRoundedRect(local - uShape0.xy, max(uShape0.zw * 0.5, float2(0.5)), uShapeRadii.x);
+            if (uShapeCount > 1.5) {
+                float d1 = sdRoundedRect(local - uShape1.xy, max(uShape1.zw * 0.5, float2(0.5)), uShapeRadii.y);
+                d = smin(d, d1, uSmoothK);
+            }
+            if (uShapeCount > 2.5) {
+                float d2 = sdRoundedRect(local - uShape2.xy, max(uShape2.zw * 0.5, float2(0.5)), uShapeRadii.z);
+                d = smin(d, d2, uSmoothK);
+            }
+            return d;
+        }
+
+        float2 sceneNormal(float2 local) {
+            float eps = 1.2;
+            float dx = sceneSdf(local + float2(eps, 0.0)) - sceneSdf(local - float2(eps, 0.0));
+            float dy = sceneSdf(local + float2(0.0, eps)) - sceneSdf(local - float2(0.0, eps));
+            float2 g = float2(dx, dy);
+            float len = length(g);
+            return len > 0.0001 ? g / len : float2(0.0, -1.0);
+        }
+
+        float3 applySaturation(float3 color, float sat) {
+            float lum = dot(color, float3(0.2126, 0.7152, 0.0722));
+            return clamp(mix(float3(lum), color, sat), 0.0, 1.0);
+        }
+
+        half4 main(float2 fragCoord) {
+            float dpr = max(uDpr, 1.0);
+            float2 local = fragCoord - uOrigin;
+            float sd = sceneSdf(local);
+            float mask = 1.0 - smoothstep(-1.1, 1.1, sd);
+            if (mask <= 0.001) {
+                return uTexture.eval(fragCoord);
+            }
+
+            float thicknessPx = max(uThickness * dpr, 2.0);
+            float edgeT = 1.0 - clamp(-sd / thicknessPx, 0.0, 1.0);
+            float bevel = edgeT * edgeT * (3.0 - 2.0 * edgeT);
+            float2 n2 = sceneNormal(local);
+
+            // Touch light ripple wave
+            float touchDist = length(local - uTouchPosition);
+            float rippleDecay = exp(-touchDist / max(58.0 * dpr, 1.0));
+            float rippleWave = sin(touchDist / max(8.0 * dpr, 1.0) - 1.6) * rippleDecay * uTouchIntensity;
+            float touchGlow = rippleDecay * uTouchIntensity * 0.42;
+
+            float2 refractOffset = -n2 * (max(uRefractiveIndex - 1.0, 0.0) * thicknessPx * 0.65 * bevel + rippleWave * 3.0 * dpr);
+            float caOffset = uChromaticAberration * dpr * 3.0 * bevel;
+            float2 maxCoord = max(uOrigin + uSize - float2(1.0), uOrigin + float2(1.0));
+
+            float2 cR = clamp(fragCoord + refractOffset - n2 * caOffset, uOrigin, maxCoord);
+            float2 cG = clamp(fragCoord + refractOffset, uOrigin, maxCoord);
+            float2 cB = clamp(fragCoord + refractOffset + n2 * caOffset, uOrigin, maxCoord);
+
+            float3 bg = float3(uTexture.eval(cR).r, uTexture.eval(cG).g, uTexture.eval(cB).b);
+            bg = applySaturation(bg, uSaturation);
+            float3 col = mix(bg, uGlassColor.rgb, clamp(uGlassColor.a, 0.0, 1.0));
+            col *= (1.0 - uEdgeAbsorption * edgeT);
+
+            float2 lightDir = normalize(length(uLightDirection) > 0.001 ? uLightDirection : float2(0.0, -1.0));
+            float rimBand = smoothstep(max(2.0 * dpr, 1.5), 0.0, -sd);
+            float ndlKey = max(dot(n2, lightDir), 0.0);
+            float ndlKick = max(dot(n2, -lightDir), 0.0);
+            float spec = (pow(max(ndlKey, 0.0001), 3.0) * 0.62 + pow(max(ndlKick, 0.0001), 4.0) * 0.30) * uLightIntensity * rimBand;
+            float fresnel = pow(max(edgeT, 0.0001), 3.0) * uFresnelStrength * 0.38;
+
+            float3 outRgb = clamp(col + float3(spec + fresnel * 0.55 + max(touchGlow + rippleWave * 0.14, 0.0)), 0.0, 1.0);
+            return half4(outRgb * mask, mask);
+        }
+    """
+
+    /**
+     * Standalone (no `uniform shader`) counterpart of LIQUID_GLASS_OPTICAL_AGSL, safe for ShaderBrush.
+     */
+    const val LIQUID_GLASS_OPTICAL_STANDALONE_AGSL: String = """
+        uniform float2 uSize;
+        uniform float2 uOrigin;
+        uniform float uDpr;
+        uniform float4 uShape0;
+        uniform float4 uShape1;
+        uniform float4 uShape2;
+        uniform float3 uShapeRadii;
+        uniform float uShapeCount;
+        uniform float uSmoothK;
+        uniform float2 uTouchPosition;
+        uniform float uTouchIntensity;
+        uniform float uThickness;
+        uniform float uRefractiveIndex;
+        uniform float uChromaticAberration;
+        uniform float2 uLightDirection;
+        uniform float uLightIntensity;
+        uniform float uFresnelStrength;
+        uniform float uEdgeAbsorption;
+        uniform float uSaturation;
+        uniform float4 uGlassColor;
+
+        float sdRoundedRect(float2 p, float2 halfSize, float r) {
+            float clampedR = min(r, min(halfSize.x, halfSize.y));
+            float2 q = abs(p) - halfSize + clampedR;
+            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - clampedR;
+        }
+
+        float smin(float a, float b, float k) {
+            float safeK = max(k, 0.001);
+            float h = clamp(0.5 + 0.5 * (b - a) / safeK, 0.0, 1.0);
+            return mix(b, a, h) - safeK * h * (1.0 - h);
+        }
+
+        float sceneSdf(float2 local) {
+            float d = sdRoundedRect(local - uShape0.xy, max(uShape0.zw * 0.5, float2(0.5)), uShapeRadii.x);
+            if (uShapeCount > 1.5) {
+                float d1 = sdRoundedRect(local - uShape1.xy, max(uShape1.zw * 0.5, float2(0.5)), uShapeRadii.y);
+                d = smin(d, d1, uSmoothK);
+            }
+            if (uShapeCount > 2.5) {
+                float d2 = sdRoundedRect(local - uShape2.xy, max(uShape2.zw * 0.5, float2(0.5)), uShapeRadii.z);
+                d = smin(d, d2, uSmoothK);
+            }
+            return d;
+        }
+
+        float2 sceneNormal(float2 local) {
+            float eps = 1.2;
+            float dx = sceneSdf(local + float2(eps, 0.0)) - sceneSdf(local - float2(eps, 0.0));
+            float dy = sceneSdf(local + float2(0.0, eps)) - sceneSdf(local - float2(0.0, eps));
+            float2 g = float2(dx, dy);
+            float len = length(g);
+            return len > 0.0001 ? g / len : float2(0.0, -1.0);
+        }
+
+        half4 main(float2 fragCoord) {
+            float dpr = max(uDpr, 1.0);
+            float2 local = fragCoord - uOrigin;
+            float sd = sceneSdf(local);
+            float mask = 1.0 - smoothstep(-1.1, 1.1, sd);
+            if (mask <= 0.001) {
+                return half4(0.0);
+            }
+
+            float thicknessPx = max(uThickness * dpr, 2.0);
+            float edgeT = 1.0 - clamp(-sd / thicknessPx, 0.0, 1.0);
+            float2 n2 = sceneNormal(local);
+            float2 lightDir = normalize(length(uLightDirection) > 0.001 ? uLightDirection : float2(0.0, -1.0));
+            float rimBand = smoothstep(max(2.0 * dpr, 1.5), 0.0, -sd);
+            float ndl = max(dot(n2, lightDir), 0.0);
+
+            float touchDist = length(local - uTouchPosition);
+            float ripple = exp(-touchDist / max(58.0 * dpr, 1.0)) * uTouchIntensity * 0.35;
+            float spec = pow(max(ndl, 0.0001), 3.0) * uLightIntensity * rimBand * 0.6;
+            float fresnel = pow(max(edgeT, 0.0001), 3.0) * uFresnelStrength * 0.32;
+            float caHint = uChromaticAberration * rimBand * 0.06;
+
+            float3 col = clamp(uGlassColor.rgb * (1.0 - uEdgeAbsorption * edgeT) + float3(spec + fresnel + ripple + caHint, spec + fresnel + ripple, spec + fresnel + ripple), 0.0, 1.0);
+            float a = clamp(uGlassColor.a + spec * 0.7 + fresnel * 0.5 + ripple * 0.4, 0.0, 1.0) * mask;
+            return half4(col * a, a);
+        }
+    """
+
+    /**
+     * 3. INTERACTIVE_INDICATOR_AGSL — Crystal-clear lifted refractive lens for the floating dock.
+     * Exact 22 uniforms matching InteractiveIndicatorUniforms.ALL.
+     * - uGlassColor.a = 0.0, blur = 0.0 (zero frost)
+     * - 14dp curved edge zone with quadratically stabilized lift (`stableLift = 1 - (1 - lift)^2`)
+     * - Zero double-ghosting when `uHasBackground > 0.5` (`glassAlpha = uVisibility`)
+     */
+    const val INTERACTIVE_INDICATOR_AGSL: String = """
+        uniform shader uTexture;
+        uniform float2 uSize;
+        uniform float2 uOrigin;
+        uniform float4 uGlassColor;
+        uniform float2 uLightDirection;
+        uniform float uLightIntensity;
+        uniform float uAmbientStrength;
+        uniform float uSaturation;
+        uniform float uChromaticAberration;
+        uniform float uCornerRadius;
+        uniform float uDpr;
+        uniform float uGlowIntensity;
+        uniform float uInteractionIntensity;
+        uniform float uHasBackground;
+        uniform float uAmbientRim;
+        uniform float uBaseAlphaMultiplier;
+        uniform float uEdgeAlphaMultiplier;
+        uniform float uRimThickness;
+        uniform float uRimSmoothing;
+        uniform float uEdgeAbsorption;
+        uniform float4 uTexBounds;
+        uniform float uVisibility;
+
+        float sdRoundedBox(float2 p, float2 halfSize, float r) {
+            float clampedR = min(r, min(halfSize.x, halfSize.y));
+            float2 q = abs(p) - halfSize + clampedR;
+            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - clampedR;
+        }
+
+        float2 sdNormal(float2 p, float2 halfSize, float r) {
+            float eps = 1.0;
+            float dx = sdRoundedBox(p + float2(eps, 0.0), halfSize, r) - sdRoundedBox(p - float2(eps, 0.0), halfSize, r);
+            float dy = sdRoundedBox(p + float2(0.0, eps), halfSize, r) - sdRoundedBox(p - float2(0.0, eps), halfSize, r);
+            float2 g = float2(dx, dy);
+            float len = length(g);
+            return len > 0.0001 ? g / len : float2(0.0, -1.0);
+        }
+
+        float3 applySaturation(float3 color, float sat) {
+            float lum = dot(color, float3(0.2126, 0.7152, 0.0722));
+            return clamp(mix(float3(lum), color, sat), 0.0, 1.0);
+        }
+
+        half4 main(float2 fragCoord) {
+            float dpr = max(uDpr, 1.0);
+            float2 local = fragCoord - uOrigin;
+            float2 halfSize = max(uSize * 0.5, float2(1.0));
+            float2 p = local - halfSize;
+
+            float sd = sdRoundedBox(p, halfSize, uCornerRadius);
+            float aa = 1.15;
+            float mask = 1.0 - smoothstep(-aa, aa, sd);
+            if (mask <= 0.001 || uVisibility <= 0.001) {
+                return half4(0.0);
+            }
+
+            // Quadratic stabilization eliminates spring jitter in refraction
+            float rawLift = clamp(uInteractionIntensity, 0.0, 1.0);
+            float invLift = 1.0 - rawLift;
+            float stableLift = 1.0 - invLift * invLift;
+
+            // 14dp curved meniscus edge zone
+            float edgeZone = 14.0 * dpr;
+            float distInside = max(-sd, 0.0);
+            float edgeT = 1.0 - clamp(distInside / max(edgeZone, 1.0), 0.0, 1.0);
+            float curvedEdge = edgeT * edgeT * (3.0 - 2.0 * edgeT);
+
+            float2 n2 = sdNormal(p, halfSize, uCornerRadius);
+            float refractionStrength = edgeZone * 0.34 * curvedEdge * stableLift;
+            float2 uvOffset = -n2 * refractionStrength;
+
+            // Chromatic dispersion (R/G/B split strictly along the curved glass rim)
+            float caStrength = uChromaticAberration * dpr * 3.2 * curvedEdge * stableLift;
+            float2 boundsMin = uTexBounds.xy;
+            float2 boundsMax = max(uTexBounds.zw, boundsMin + float2(1.0));
+
+            float2 coordR = clamp(fragCoord + uvOffset - n2 * caStrength, boundsMin, boundsMax);
+            float2 coordG = clamp(fragCoord + uvOffset, boundsMin, boundsMax);
+            float2 coordB = clamp(fragCoord + uvOffset + n2 * caStrength, boundsMin, boundsMax);
+
+            half4 sR = uTexture.eval(coordR);
+            half4 sG = uTexture.eval(coordG);
+            half4 sB = uTexture.eval(coordB);
+            float3 refracted = float3(sR.r, sG.g, sB.b);
+            float sampledAlpha = max(sG.a, max(sR.a, sB.a));
+
+            refracted = applySaturation(refracted, uSaturation);
+
+            // Crystal-clear interior (uGlassColor.a = 0.0 by default)
+            float3 glassRgb = mix(refracted, uGlassColor.rgb, clamp(uGlassColor.a, 0.0, 1.0));
+
+            // Meniscus edge absorption
+            float meniscus = smoothstep(0.35, 1.0, edgeT) * uEdgeAbsorption * stableLift;
+            glassRgb *= (1.0 - meniscus);
+
+            // Lighting: key + opposing kick specular, vertical bevel, Fresnel rim, subtle glow
+            float2 lightDir = normalize(length(uLightDirection) > 0.001 ? uLightDirection : float2(0.0, -1.0));
+            float rimWidthPx = max(uRimThickness * dpr, 0.8);
+            float rimSmoothPx = max(uRimSmoothing * dpr, 0.8);
+            float rimMask = 1.0 - smoothstep(rimWidthPx, rimWidthPx + rimSmoothPx, distInside);
+
+            float ndlKey = max(dot(n2, lightDir), 0.0);
+            float ndlKick = max(dot(n2, -lightDir), 0.0);
+
+            float specKey = pow(max(ndlKey, 0.0001), 2.8) * uLightIntensity * 0.78 * rimMask;
+            float specKick = pow(max(ndlKick, 0.0001), 3.6) * uLightIntensity * 0.36 * rimMask;
+
+            float verticalCoord = clamp((p.y / halfSize.y), -1.0, 1.0);
+            float topBevel = smoothstep(0.25, -1.0, verticalCoord) * (0.09 + 0.06 * stableLift);
+            float bottomBevel = smoothstep(0.2, 1.0, verticalCoord) * (0.05 * stableLift);
+
+            float fresnel = pow(max(edgeT, 0.0001), 3.0) * (uAmbientRim * 0.42 + uAmbientStrength * 0.24) * stableLift;
+            float innerGlow = (1.0 - edgeT) * uGlowIntensity * 0.05 * stableLift;
+
+            // Subtle chromatic shimmer glint right on the outer edge
+            float3 caRim = float3(0.06, 0.02, 0.09) * uChromaticAberration * rimMask * stableLift;
+
+            float3 litRgb = clamp(
+                glassRgb + float3(specKey + specKick + fresnel + topBevel + innerGlow) - float3(bottomBevel) + caRim,
+                0.0,
+                1.0
+            );
+
+            // Prevent double-ghosting when replacing a live background layer
+            float glassAlpha;
+            if (uHasBackground > 0.5) {
+                glassAlpha = uVisibility * mask;
+                return half4(litRgb * glassAlpha, glassAlpha);
+            } else {
+                float rimAlpha = rimMask * uEdgeAlphaMultiplier;
+                float baseAlpha = uBaseAlphaMultiplier * sampledAlpha;
+                glassAlpha = clamp(max(baseAlpha, rimAlpha) * uVisibility, 0.0, 1.0) * mask;
+                return half4(litRgb * glassAlpha, glassAlpha);
+            }
+        }
+    """
+
+    /**
+     * 4. PROGRESSIVE_BLUR_AGSL — Variable-sigma separable Gaussian blur for top/bottom screen edges.
+     * Executed in 2 passes (horizontal + vertical) via RenderEffect.createChainEffect.
+     */
+    const val PROGRESSIVE_BLUR_AGSL: String = """
+        uniform shader uTexture;
+        uniform float2 uSize;
+        uniform float2 uDirection;
+        uniform float uMaxSigma;
+        uniform float uFalloff;
+        uniform float uEdgeMode;
+
+        half4 main(float2 fragCoord) {
+            float safeHeight = max(uSize.y, 1.0);
+            float ny = clamp(fragCoord.y / safeHeight, 0.0, 1.0);
+            // uEdgeMode < 0.5 => top edge fades downward; uEdgeMode >= 0.5 => bottom edge fades upward
+            float g = uEdgeMode < 0.5 ? ny : (1.0 - ny);
+            float sigma = uMaxSigma * pow(max(1.0 - g, 0.0001), max(uFalloff, 0.01));
+
+            if (sigma < 0.25) {
+                return uTexture.eval(fragCoord);
+            }
+
+            float invTwoSigmaSq = 1.0 / (2.0 * sigma * sigma);
+            float2 maxCoord = max(uSize - float2(1.0), float2(1.0));
+            half4 sum = half4(0.0);
+            float weightSum = 0.0;
+
+            for (int i = -6; i <= 6; i++) {
+                float fi = float(i);
+                float offsetPx = fi * (sigma / 2.2);
+                float w = exp(-(offsetPx * offsetPx) * invTwoSigmaSq);
+                float2 sampleCoord = clamp(fragCoord + uDirection * offsetPx, float2(0.0), maxCoord);
+                sum += uTexture.eval(sampleCoord) * w;
+                weightSum += w;
+            }
+
+            return weightSum > 0.0001 ? sum / weightSum : uTexture.eval(fragCoord);
+        }
+    """
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun createLightweightGlassEffect(
+        widthPx: Float,
+        heightPx: Float,
+        originX: Float,
+        originY: Float,
+        dpr: Float,
+        cornerRadiusPx: Float,
+        style: LiquidGlassStyle,
+        cornerRadii: FloatArray = floatArrayOf(0f, 0f, 0f, 0f)
+    ): RenderEffect? = runCatching {
+        val shader = RuntimeShader(LIGHTWEIGHT_GLASS_AGSL)
+        val angleRad = Math.toRadians(style.lightAngleDeg.toDouble())
+        shader.setFloatUniform(LightweightGlassUniforms.SIZE, widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f))
+        shader.setFloatUniform(LightweightGlassUniforms.ORIGIN, originX, originY)
+        shader.setFloatUniform(LightweightGlassUniforms.DPR, dpr.coerceAtLeast(1f))
+        shader.setFloatUniform(LightweightGlassUniforms.CORNER_RADIUS, cornerRadiusPx)
+        shader.setFloatUniform(
+            LightweightGlassUniforms.CORNER_RADII,
+            cornerRadii.getOrElse(0) { 0f },
+            cornerRadii.getOrElse(1) { 0f },
+            cornerRadii.getOrElse(2) { 0f },
+            cornerRadii.getOrElse(3) { 0f }
+        )
+        shader.setFloatUniform(LightweightGlassUniforms.THICKNESS, style.thicknessDp)
+        shader.setFloatUniform(LightweightGlassUniforms.REFRACTIVE_INDEX, style.refractiveIndex)
+        shader.setFloatUniform(LightweightGlassUniforms.CHROMATIC_ABERRATION, style.chromaticAberration)
+        shader.setFloatUniform(
+            LightweightGlassUniforms.LIGHT_DIRECTION,
+            cos(angleRad).toFloat(),
+            sin(angleRad).toFloat()
+        )
+        shader.setFloatUniform(LightweightGlassUniforms.LIGHT_INTENSITY, style.lightIntensity)
+        shader.setFloatUniform(LightweightGlassUniforms.FRESNEL_STRENGTH, style.fresnelStrength)
+        shader.setFloatUniform(LightweightGlassUniforms.EDGE_ABSORPTION, style.edgeAbsorption)
+        shader.setFloatUniform(LightweightGlassUniforms.SATURATION, style.saturation)
+        shader.setFloatUniform(
+            LightweightGlassUniforms.GLASS_COLOR,
+            style.glassColor.red,
+            style.glassColor.green,
+            style.glassColor.blue,
+            style.glassColor.alpha
+        )
+        RenderEffect.createRuntimeShaderEffect(shader, LightweightGlassUniforms.TEXTURE)
+    }.getOrNull()
+
+    /**
+     * Safe standalone ShaderBrush factory (uses LIGHTWEIGHT_GLASS_STANDALONE_AGSL with zero `uniform shader`).
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun createLightweightGlassBrush(
+        widthPx: Float,
+        heightPx: Float,
+        originX: Float,
+        originY: Float,
+        dpr: Float,
+        cornerRadiusPx: Float,
+        style: LiquidGlassStyle,
+        cornerRadii: FloatArray = floatArrayOf(0f, 0f, 0f, 0f)
+    ): ShaderBrush? = runCatching {
+        val shader = RuntimeShader(LIGHTWEIGHT_GLASS_STANDALONE_AGSL)
+        val angleRad = Math.toRadians(style.lightAngleDeg.toDouble())
+        shader.setFloatUniform(LightweightGlassUniforms.SIZE, widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f))
+        shader.setFloatUniform(LightweightGlassUniforms.ORIGIN, originX, originY)
+        shader.setFloatUniform(LightweightGlassUniforms.DPR, dpr.coerceAtLeast(1f))
+        shader.setFloatUniform(LightweightGlassUniforms.CORNER_RADIUS, cornerRadiusPx)
+        shader.setFloatUniform(
+            LightweightGlassUniforms.CORNER_RADII,
+            cornerRadii.getOrElse(0) { 0f },
+            cornerRadii.getOrElse(1) { 0f },
+            cornerRadii.getOrElse(2) { 0f },
+            cornerRadii.getOrElse(3) { 0f }
+        )
+        shader.setFloatUniform(LightweightGlassUniforms.THICKNESS, style.thicknessDp)
+        shader.setFloatUniform(LightweightGlassUniforms.REFRACTIVE_INDEX, style.refractiveIndex)
+        shader.setFloatUniform(LightweightGlassUniforms.CHROMATIC_ABERRATION, style.chromaticAberration)
+        shader.setFloatUniform(
+            LightweightGlassUniforms.LIGHT_DIRECTION,
+            cos(angleRad).toFloat(),
+            sin(angleRad).toFloat()
+        )
+        shader.setFloatUniform(LightweightGlassUniforms.LIGHT_INTENSITY, style.lightIntensity)
+        shader.setFloatUniform(LightweightGlassUniforms.FRESNEL_STRENGTH, style.fresnelStrength)
+        shader.setFloatUniform(LightweightGlassUniforms.EDGE_ABSORPTION, style.edgeAbsorption)
+        shader.setFloatUniform(LightweightGlassUniforms.SATURATION, style.saturation)
+        shader.setFloatUniform(
+            LightweightGlassUniforms.GLASS_COLOR,
+            style.glassColor.red,
+            style.glassColor.green,
+            style.glassColor.blue,
+            style.glassColor.alpha
+        )
+        ShaderBrush(shader)
+    }.getOrNull()
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun createOpticalMetaballEffect(
+        widthPx: Float,
+        heightPx: Float,
+        originX: Float,
+        originY: Float,
+        dpr: Float,
+        shapes: List<GlassShapeRect>,
+        smoothK: Float,
+        touchX: Float,
+        touchY: Float,
+        touchIntensity: Float,
+        style: LiquidGlassStyle
+    ): RenderEffect? = runCatching {
+        val shader = RuntimeShader(LIQUID_GLASS_OPTICAL_AGSL)
+        val angleRad = Math.toRadians(style.lightAngleDeg.toDouble())
+        val s0 = shapes.getOrElse(0) { GlassShapeRect(widthPx * 0.5f, heightPx * 0.5f, widthPx, heightPx, 24f * dpr) }
+        val s1 = shapes.getOrElse(1) { s0 }
+        val s2 = shapes.getOrElse(2) { s0 }
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SIZE, widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.ORIGIN, originX, originY)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.DPR, dpr.coerceAtLeast(1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_0, s0.centerX, s0.centerY, s0.width, s0.height)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_1, s1.centerX, s1.centerY, s1.width, s1.height)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_2, s2.centerX, s2.centerY, s2.width, s2.height)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_RADII, s0.radiusPx, s1.radiusPx, s2.radiusPx)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_COUNT, shapes.size.coerceIn(1, 3).toFloat())
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SMOOTH_K, smoothK.coerceAtLeast(1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.TOUCH_POSITION, touchX, touchY)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.TOUCH_INTENSITY, touchIntensity.coerceIn(0f, 1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.THICKNESS, style.thicknessDp)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.REFRACTIVE_INDEX, style.refractiveIndex)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.CHROMATIC_ABERRATION, style.chromaticAberration)
+        shader.setFloatUniform(
+            LiquidGlassOpticalUniforms.LIGHT_DIRECTION,
+            cos(angleRad).toFloat(),
+            sin(angleRad).toFloat()
+        )
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.LIGHT_INTENSITY, style.lightIntensity)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.FRESNEL_STRENGTH, style.fresnelStrength)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.EDGE_ABSORPTION, style.edgeAbsorption)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SATURATION, style.saturation)
+        shader.setFloatUniform(
+            LiquidGlassOpticalUniforms.GLASS_COLOR,
+            style.glassColor.red,
+            style.glassColor.green,
+            style.glassColor.blue,
+            style.glassColor.alpha
+        )
+        RenderEffect.createRuntimeShaderEffect(shader, LiquidGlassOpticalUniforms.TEXTURE)
+    }.getOrNull()
+
+    /**
+     * Safe standalone ShaderBrush factory (uses LIQUID_GLASS_OPTICAL_STANDALONE_AGSL with zero `uniform shader`).
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun createOpticalMetaballBrush(
+        widthPx: Float,
+        heightPx: Float,
+        originX: Float,
+        originY: Float,
+        dpr: Float,
+        shapes: List<GlassShapeRect>,
+        smoothK: Float,
+        touchX: Float,
+        touchY: Float,
+        touchIntensity: Float,
+        style: LiquidGlassStyle
+    ): ShaderBrush? = runCatching {
+        val shader = RuntimeShader(LIQUID_GLASS_OPTICAL_STANDALONE_AGSL)
+        val angleRad = Math.toRadians(style.lightAngleDeg.toDouble())
+        val s0 = shapes.getOrElse(0) { GlassShapeRect(widthPx * 0.5f, heightPx * 0.5f, widthPx, heightPx, 24f * dpr) }
+        val s1 = shapes.getOrElse(1) { s0 }
+        val s2 = shapes.getOrElse(2) { s0 }
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SIZE, widthPx.coerceAtLeast(1f), heightPx.coerceAtLeast(1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.ORIGIN, originX, originY)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.DPR, dpr.coerceAtLeast(1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_0, s0.centerX, s0.centerY, s0.width, s0.height)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_1, s1.centerX, s1.centerY, s1.width, s1.height)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_2, s2.centerX, s2.centerY, s2.width, s2.height)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_RADII, s0.radiusPx, s1.radiusPx, s2.radiusPx)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SHAPE_COUNT, shapes.size.coerceIn(1, 3).toFloat())
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SMOOTH_K, smoothK.coerceAtLeast(1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.TOUCH_POSITION, touchX, touchY)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.TOUCH_INTENSITY, touchIntensity.coerceIn(0f, 1f))
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.THICKNESS, style.thicknessDp)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.REFRACTIVE_INDEX, style.refractiveIndex)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.CHROMATIC_ABERRATION, style.chromaticAberration)
+        shader.setFloatUniform(
+            LiquidGlassOpticalUniforms.LIGHT_DIRECTION,
+            cos(angleRad).toFloat(),
+            sin(angleRad).toFloat()
+        )
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.LIGHT_INTENSITY, style.lightIntensity)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.FRESNEL_STRENGTH, style.fresnelStrength)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.EDGE_ABSORPTION, style.edgeAbsorption)
+        shader.setFloatUniform(LiquidGlassOpticalUniforms.SATURATION, style.saturation)
+        shader.setFloatUniform(
+            LiquidGlassOpticalUniforms.GLASS_COLOR,
+            style.glassColor.red,
+            style.glassColor.green,
+            style.glassColor.blue,
+            style.glassColor.alpha
+        )
+        ShaderBrush(shader)
+    }.getOrNull()
+
+    /**
+     * Binds all 22 uniforms of INTERACTIVE_INDICATOR_AGSL to a RenderEffect.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun createInteractiveIndicatorEffect(
+        lensWidthPx: Float,
+        lensHeightPx: Float,
+        lensOriginX: Float,
+        lensOriginY: Float,
+        cornerRadiusPx: Float,
+        dpr: Float,
+        glassColor: Color,
+        lightAngleDeg: Float,
+        lightIntensity: Float,
+        ambientStrength: Float,
+        saturation: Float,
+        chromaticAberration: Float,
+        glowIntensity: Float,
+        interactionIntensity: Float,
+        hasBackground: Boolean,
+        ambientRim: Float,
+        baseAlphaMultiplier: Float,
+        edgeAlphaMultiplier: Float,
+        rimThicknessDp: Float,
+        rimSmoothingDp: Float,
+        edgeAbsorption: Float,
+        texMinX: Float,
+        texMinY: Float,
+        texMaxX: Float,
+        texMaxY: Float,
+        visibility: Float
+    ): RenderEffect? = runCatching {
+        val shader = RuntimeShader(INTERACTIVE_INDICATOR_AGSL)
+        val angleRad = Math.toRadians(lightAngleDeg.toDouble())
+        shader.setFloatUniform(
+            InteractiveIndicatorUniforms.SIZE,
+            lensWidthPx.coerceAtLeast(1f),
+            lensHeightPx.coerceAtLeast(1f)
+        )
+        shader.setFloatUniform(InteractiveIndicatorUniforms.ORIGIN, lensOriginX, lensOriginY)
+        shader.setFloatUniform(
+            InteractiveIndicatorUniforms.GLASS_COLOR,
+            glassColor.red,
+            glassColor.green,
+            glassColor.blue,
+            0.0f // Crystal clear optical lens (uGlassColor.a = 0.0, blur = 0.0)
+        )
+        shader.setFloatUniform(
+            InteractiveIndicatorUniforms.LIGHT_DIRECTION,
+            cos(angleRad).toFloat(),
+            sin(angleRad).toFloat()
+        )
+        shader.setFloatUniform(InteractiveIndicatorUniforms.LIGHT_INTENSITY, lightIntensity)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.AMBIENT_STRENGTH, ambientStrength)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.SATURATION, saturation)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.CHROMATIC_ABERRATION, chromaticAberration)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.CORNER_RADIUS, cornerRadiusPx)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.DPR, dpr.coerceAtLeast(1f))
+        shader.setFloatUniform(InteractiveIndicatorUniforms.GLOW_INTENSITY, glowIntensity)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.INTERACTION_INTENSITY, interactionIntensity.coerceIn(0f, 1f))
+        shader.setFloatUniform(InteractiveIndicatorUniforms.HAS_BACKGROUND, if (hasBackground) 1.0f else 0.0f)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.AMBIENT_RIM, ambientRim)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.BASE_ALPHA_MULTIPLIER, baseAlphaMultiplier)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.EDGE_ALPHA_MULTIPLIER, edgeAlphaMultiplier)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.RIM_THICKNESS, rimThicknessDp)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.RIM_SMOOTHING, rimSmoothingDp)
+        shader.setFloatUniform(InteractiveIndicatorUniforms.EDGE_ABSORPTION, edgeAbsorption)
+        shader.setFloatUniform(
+            InteractiveIndicatorUniforms.TEX_BOUNDS,
+            texMinX,
+            texMinY,
+            texMaxX.coerceAtLeast(texMinX + 1f),
+            texMaxY.coerceAtLeast(texMinY + 1f)
+        )
+        shader.setFloatUniform(InteractiveIndicatorUniforms.VISIBILITY, visibility.coerceIn(0f, 1f))
+        RenderEffect.createRuntimeShaderEffect(shader, InteractiveIndicatorUniforms.TEXTURE)
+    }.getOrNull()
+
+    /**
+     * 2-pass chained progressive Gaussian blur (horizontal + vertical) for top/bottom screen edges.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun createProgressiveBlurEffect(
+        widthPx: Float,
+        heightPx: Float,
+        maxSigma: Float,
+        falloff: Float = 1.6f,
+        isBottomEdge: Boolean = true
+    ): RenderEffect? = runCatching {
+        val safeW = widthPx.coerceAtLeast(1f)
+        val safeH = heightPx.coerceAtLeast(1f)
+        val edgeMode = if (isBottomEdge) 1.0f else 0.0f
+
+        val hShader = RuntimeShader(PROGRESSIVE_BLUR_AGSL)
+        hShader.setFloatUniform(ProgressiveBlurUniforms.SIZE, safeW, safeH)
+        hShader.setFloatUniform(ProgressiveBlurUniforms.DIRECTION, 1.0f, 0.0f)
+        hShader.setFloatUniform(ProgressiveBlurUniforms.MAX_SIGMA, maxSigma.coerceAtLeast(0f))
+        hShader.setFloatUniform(ProgressiveBlurUniforms.FALLOFF, falloff.coerceAtLeast(0.01f))
+        hShader.setFloatUniform(ProgressiveBlurUniforms.EDGE_MODE, edgeMode)
+
+        val vShader = RuntimeShader(PROGRESSIVE_BLUR_AGSL)
+        vShader.setFloatUniform(ProgressiveBlurUniforms.SIZE, safeW, safeH)
+        vShader.setFloatUniform(ProgressiveBlurUniforms.DIRECTION, 0.0f, 1.0f)
+        vShader.setFloatUniform(ProgressiveBlurUniforms.MAX_SIGMA, maxSigma.coerceAtLeast(0f))
+        vShader.setFloatUniform(ProgressiveBlurUniforms.FALLOFF, falloff.coerceAtLeast(0.01f))
+        vShader.setFloatUniform(ProgressiveBlurUniforms.EDGE_MODE, edgeMode)
+
+        val horizontal = RenderEffect.createRuntimeShaderEffect(hShader, ProgressiveBlurUniforms.TEXTURE)
+        val vertical = RenderEffect.createRuntimeShaderEffect(vShader, ProgressiveBlurUniforms.TEXTURE)
+        RenderEffect.createChainEffect(vertical, horizontal)
+    }.getOrNull()
+}
+
+data class GlassShapeRect(
+    val centerX: Float,
+    val centerY: Float,
+    val width: Float,
+    val height: Float,
+    val radiusPx: Float
+)

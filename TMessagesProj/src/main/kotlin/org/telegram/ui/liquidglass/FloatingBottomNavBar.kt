@@ -1,0 +1,979 @@
+package org.telegram.ui.liquidglass
+
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import android.graphics.RectF as AndroidRectF
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+@Immutable
+data class DockTabItem(
+    val id: Int,
+    val label: String,
+    val unselectedIcon: ImageVector,
+    val selectedIcon: ImageVector,
+    val badgeText: String? = null,
+    val isBadgeAlert: Boolean = false,
+    val avatarBitmap: Bitmap? = null
+)
+
+/**
+ * 5-Layer Floating Liquid Glass Bottom Dock (`FloatingBottomNavBar`):
+ * - Layer 1: Dock capsule background refracting live `backdropLayer` via `LIGHTWEIGHT_GLASS_AGSL`.
+ * - Layer 1.5: Resting selection pill (`drawRestingSelectionPill`), 0 lens GPU cost at rest.
+ * - Layer 2: Dual-layer icons (2A unselected outside lens via ClipOp.Difference; 2B selected inside lens scaled up to 1.16×).
+ * - Layer 3: Lifted crystal-clear refractive lens (`LiquidGlassLiftedLensOverlay`) with `INTERACTIVE_INDICATOR_AGSL`.
+ * - Layer 4: 3D outer shadow (offsetY=7dp, blur=4.5dp, EVEN_ODD outside lens) + inner top shadow deflated by 1.25dp.
+ */
+@Composable
+fun FloatingBottomNavBar(
+    tabs: List<DockTabItem>,
+    selectedIndex: Int,
+    isDark: Boolean,
+    accentColor: Color,
+    backdropDrawCallback: ((android.graphics.Canvas, Int, Int, Float, Float) -> Unit)?,
+    backdropRevision: Int,
+    modifier: Modifier = Modifier,
+    pagerScrollPosition: Float? = null,
+    onTabSelected: (Int) -> Unit,
+    onTabLongPressed: (Int) -> Unit = {}
+) {
+    if (tabs.isEmpty()) return
+
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val viewConfig = LocalViewConfiguration.current
+    val scope = rememberCoroutineScope()
+    val textMeasurer = rememberTextMeasurer()
+
+    val style = remember(isDark) { LiquidGlassDefaults.dockBar(isDark) }
+    val dockHeightPx = with(density) { LiquidGlassDefaults.DockHeight.toPx() }
+    val trackPaddingPx = with(density) { LiquidGlassDefaults.DockTrackPadding.toPx() }
+    val verticalBreathingPx = with(density) { 16.dp.toPx() }
+    val lensExpandXPx = with(density) { LiquidGlassDefaults.LensHorizontalExpand.toPx() }
+    val lensOverhangYPx = with(density) { LiquidGlassDefaults.LensVerticalOverhang.toPx() }
+    val outerShadowOffsetYPx = with(density) { LiquidGlassDefaults.OuterShadowOffsetY.toPx() }
+    val outerShadowBlurPx = with(density) { LiquidGlassDefaults.OuterShadowBlur.toPx() }
+    val innerShadowInsetPx = with(density) { LiquidGlassDefaults.InnerShadowInset.toPx() }
+
+    val backdropLayer: GraphicsLayer = rememberGraphicsLayer()
+    val dockCompositeLayer: GraphicsLayer = rememberGraphicsLayer()
+    val dockGlassLayer: GraphicsLayer = rememberGraphicsLayer()
+    val lensBackdropLayer: GraphicsLayer = rememberGraphicsLayer()
+    val lensCompositeLayer: GraphicsLayer = rememberGraphicsLayer()
+
+    var dockWidthPx by remember { mutableFloatStateOf(0f) }
+    var totalHeightPx by remember { mutableFloatStateOf(dockHeightPx + verticalBreathingPx * 2f) }
+    var isPressed by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var isTapTraveling by remember { mutableStateOf(false) }
+    var lastHapticTabIndex by remember { mutableIntStateOf(selectedIndex) }
+    var initialized by remember { mutableStateOf(false) }
+
+    val safeSelectedIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
+    val trackWidthPx = (dockWidthPx - trackPaddingPx * 2f).coerceAtLeast(1f)
+    val tabWidthPx = (trackWidthPx / tabs.size.toFloat()).coerceAtLeast(1f)
+
+    val jellyPhysics = rememberLiquidGlassJellyPhysics(0f)
+
+    LaunchedEffect(dockWidthPx, tabs.size) {
+        if (dockWidthPx > 0f && !initialized) {
+            jellyPhysics.snapTo(scope, safeSelectedIndex * tabWidthPx)
+            initialized = true
+        }
+    }
+
+    LaunchedEffect(safeSelectedIndex, tabWidthPx, isDragging) {
+        if (!initialized || isDragging || dockWidthPx <= 0f) return@LaunchedEffect
+        val target = safeSelectedIndex * tabWidthPx
+        val dist = abs(target - jellyPhysics.leadingOffset)
+        if (dist > 2f) {
+            isTapTraveling = true
+            jellyPhysics.animateToTab(scope, target)
+            delay(360L)
+            isTapTraveling = false
+        } else {
+            jellyPhysics.animateToTab(scope, target)
+        }
+    }
+
+    LaunchedEffect(pagerScrollPosition, tabWidthPx, isDragging, isTapTraveling) {
+        if (pagerScrollPosition != null && initialized && !isDragging && !isTapTraveling && dockWidthPx > 0f) {
+            val clamped = pagerScrollPosition.coerceIn(0f, tabs.lastIndex.toFloat())
+            jellyPhysics.animateToTab(scope, clamped * tabWidthPx)
+        }
+    }
+
+    val isInteracting = isPressed || isDragging || isTapTraveling
+    val lift by animateFloatAsState(
+        targetValue = if (isInteracting) 1f else 0f,
+        animationSpec = if (isInteracting) {
+            spring(dampingRatio = 0.72f, stiffness = 460f)
+        } else {
+            tween(durationMillis = 220)
+        },
+        label = "lensLift"
+    )
+    val barScale by animateFloatAsState(
+        targetValue = if (isPressed || isDragging) LiquidGlassDefaults.DockPressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "dockScale"
+    )
+
+    val unselectedPainters = tabs.map { rememberVectorPainter(it.unselectedIcon) }
+    val selectedPainters = tabs.map { rememberVectorPainter(it.selectedIcon) }
+    val avatarBitmaps: List<ImageBitmap?> = remember(tabs) {
+        tabs.map { tab -> tab.avatarBitmap?.let { runCatching { it.asImageBitmap() }.getOrNull() } }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 420.dp)
+            .padding(horizontal = 16.dp)
+            .height(LiquidGlassDefaults.DockHeight + 32.dp)
+            .graphicsLayer {
+                clip = false
+                scaleX = barScale
+                scaleY = barScale
+            }
+            .onSizeChanged { size ->
+                dockWidthPx = size.width.toFloat()
+                totalHeightPx = size.height.toFloat()
+            }
+            .pointerInput(tabs.size, tabWidthPx, trackPaddingPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val downInDockY = down.position.y >= verticalBreathingPx - 12f &&
+                        down.position.y <= verticalBreathingPx + dockHeightPx + 12f
+                    if (!downInDockY || dockWidthPx <= 0f) {
+                        return@awaitEachGesture
+                    }
+
+                    down.consume()
+                    isPressed = true
+                    var dragged = false
+                    var longPressTriggered = false
+                    val initialTab = ((down.position.x - trackPaddingPx) / tabWidthPx)
+                        .toInt()
+                        .coerceIn(0, tabs.lastIndex)
+                    lastHapticTabIndex = initialTab
+
+                    val longPressJob = scope.launch {
+                        delay(viewConfig.longPressTimeoutMillis)
+                        if (isPressed && !dragged) {
+                            longPressTriggered = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onTabLongPressed(initialTab)
+                        }
+                    }
+
+                    var pointerId = down.id
+                    var totalDx = 0f
+                    var lastX = down.position.x
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        val dx = change.positionChange().x
+                        totalDx += abs(dx)
+                        lastX = change.position.x
+
+                        if (!dragged && totalDx > viewConfig.touchSlop) {
+                            dragged = true
+                            isDragging = true
+                            longPressJob.cancel()
+                        }
+
+                        if (dragged) {
+                            change.consume()
+                            val minOffset = 0f
+                            val maxOffset = (tabs.size - 1) * tabWidthPx
+                            val rawOffset = (lastX - trackPaddingPx) - tabWidthPx * 0.5f
+                            jellyPhysics.dragTo(scope, rawOffset, minOffset, maxOffset, tabWidthPx)
+
+                            val hoveredTab = ((lastX - trackPaddingPx) / tabWidthPx)
+                                .toInt()
+                                .coerceIn(0, tabs.lastIndex)
+                            if (hoveredTab != lastHapticTabIndex) {
+                                lastHapticTabIndex = hoveredTab
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    }
+
+                    longPressJob.cancel()
+                    val finalTab = if (dragged) {
+                        ((lastX - trackPaddingPx) / tabWidthPx).toInt().coerceIn(0, tabs.lastIndex)
+                    } else {
+                        initialTab
+                    }
+
+                    isDragging = false
+                    isPressed = false
+
+                    if (!longPressTriggered) {
+                        val targetOffset = finalTab * tabWidthPx
+                        if (finalTab != safeSelectedIndex) {
+                            isTapTraveling = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTabSelected(finalTab)
+                            jellyPhysics.animateToTab(scope, targetOffset)
+                            scope.launch {
+                                delay(360L)
+                                isTapTraveling = false
+                            }
+                        } else if (!dragged) {
+                            onTabSelected(finalTab)
+                            jellyPhysics.animateToTab(scope, targetOffset)
+                        } else {
+                            jellyPhysics.animateToTab(scope, targetOffset)
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(LiquidGlassDefaults.DockHeight + 32.dp)
+                .graphicsLayer { clip = false }
+        ) {
+            // Read backdropRevision to trigger live redraw when underlying Telegram content changes
+            @Suppress("UNUSED_VARIABLE")
+            val rev = backdropRevision
+
+            val w = size.width
+            val h = size.height
+            if (w <= 2f || h <= 2f) return@Canvas
+
+            val dockTop = verticalBreathingPx
+            val dockBottom = dockTop + dockHeightPx
+            val dockRect = Rect(0f, dockTop, w, dockBottom)
+            val dockRadius = dockHeightPx * 0.5f
+
+            val dockPath = Path().apply {
+                addRoundRect(RoundRect(dockRect, CornerRadius(dockRadius, dockRadius)))
+            }
+
+            // Compute active lens geometry with jelly squash-and-stretch + clamped horizontal expansion
+            val jelly = jellyPhysics.squashStretch(tabWidthPx)
+            val (baseLeft, baseRight) = jellyPhysics.visualBounds(tabWidthPx)
+            val rawLensLeft = trackPaddingPx + baseLeft
+            val rawLensRight = trackPaddingPx + baseRight
+            val baseCenterX = (rawLensLeft + rawLensRight) * 0.5f
+            val baseHalfW = ((rawLensRight - rawLensLeft) * 0.5f) * jelly.scaleX
+
+            // Horizontal expansion ±12dp * lift, strictly clamped by roomLeft / roomRight inside dock
+            val roomLeft = (baseCenterX - baseHalfW - trackPaddingPx).coerceAtLeast(0f)
+            val roomRight = ((w - trackPaddingPx) - (baseCenterX + baseHalfW)).coerceAtLeast(0f)
+            val desiredExpandX = lensExpandXPx * lift
+            val actualExpandLeft = min(desiredExpandX, roomLeft)
+            val actualExpandRight = min(desiredExpandX, roomRight)
+
+            val lensLeft = (baseCenterX - baseHalfW - actualExpandLeft).coerceAtLeast(trackPaddingPx * 0.5f)
+            val lensRight = (baseCenterX + baseHalfW + actualExpandRight).coerceAtMost(w - trackPaddingPx * 0.5f)
+
+            val basePillTop = dockTop + trackPaddingPx
+            val basePillBottom = dockBottom - trackPaddingPx
+            val basePillCenterY = (basePillTop + basePillBottom) * 0.5f
+            val basePillHalfH = ((basePillBottom - basePillTop) * 0.5f) * jelly.scaleY
+            val lensTop = basePillCenterY - basePillHalfH - lensOverhangYPx * lift
+            val lensBottom = basePillCenterY + basePillHalfH + lensOverhangYPx * lift
+            val lensRect = Rect(lensLeft, lensTop, lensRight.coerceAtLeast(lensLeft + 4f), lensBottom.coerceAtLeast(lensTop + 4f))
+            val lensRadius = min(lensRect.width, lensRect.height) * 0.5f
+
+            val lensPath = Path().apply {
+                addRoundRect(RoundRect(lensRect, CornerRadius(lensRadius, lensRadius)))
+            }
+
+            val restingRect = Rect(
+                left = (trackPaddingPx + baseLeft).coerceAtLeast(trackPaddingPx),
+                top = basePillTop,
+                right = (trackPaddingPx + baseRight).coerceAtMost(w - trackPaddingPx),
+                bottom = basePillBottom
+            )
+            val restingRadius = restingRect.height * 0.5f
+            val restingPillOpacity = (1f - lift / LiquidGlassDefaults.RestingPillFadeThreshold).coerceIn(0f, 1f)
+
+            val intSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1))
+
+            // Record live backdrop content behind the dock into backdropLayer
+            val hasLiveBackdrop = backdropDrawCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            if (hasLiveBackdrop) {
+                backdropLayer.record(size = intSize) {
+                    backdropDrawCallback?.invoke(
+                        drawContext.canvas.nativeCanvas,
+                        intSize.width,
+                        intSize.height,
+                        0f,
+                        dockTop
+                    )
+                }
+            }
+
+            // Helper lambda to render Layers 1 + 1.5 + 2
+            val drawBaseDockLayers: DrawScope.() -> Unit = {
+                // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL on API 33+, fallback below) ===
+                drawDockCapsuleShadow(dockRect, dockRadius, isDark)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveBackdrop) {
+                    val glassEffect = LiquidGlassShaders.createLightweightGlassEffect(
+                        widthPx = dockRect.width,
+                        heightPx = dockRect.height,
+                        originX = dockRect.left,
+                        originY = dockRect.top,
+                        dpr = density.density,
+                        cornerRadiusPx = dockRadius,
+                        style = style
+                    )
+                    if (glassEffect != null) {
+                        dockGlassLayer.renderEffect = glassEffect.asComposeRenderEffect()
+                        dockGlassLayer.record(size = intSize) {
+                            drawLayer(backdropLayer)
+                        }
+                        clipPath(dockPath) {
+                            drawLayer(dockGlassLayer)
+                        }
+                    } else {
+                        drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
+                    }
+                } else {
+                    drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
+                }
+                // Crisp subtle outer rim hairline
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        if (isDark) {
+                            listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.14f))
+                        } else {
+                            listOf(Color.White.copy(alpha = 0.90f), Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.55f))
+                        }
+                    ),
+                    topLeft = dockRect.topLeft,
+                    size = dockRect.size,
+                    cornerRadius = CornerRadius(dockRadius, dockRadius),
+                    style = Stroke(width = 0.85.dp.toPx())
+                )
+
+                // === LAYER 1.5: Resting selection pill (0 lens GPU cost at rest) ===
+                if (restingPillOpacity > 0.005f) {
+                    drawRestingSelectionPill(
+                        rect = restingRect,
+                        cornerRadiusPx = restingRadius,
+                        isDark = isDark,
+                        opacity = restingPillOpacity
+                    )
+                }
+
+                // === LAYER 2: Dual-layer icons (2A unselected outside lens, 2B selected inside lens ×1.16) ===
+                val activeClipPath = if (lift > 0.01f) lensPath else Path().apply {
+                    addRoundRect(RoundRect(restingRect, CornerRadius(restingRadius, restingRadius)))
+                }
+
+                // Layer 2A: Unselected outline icons & labels clipped outside lensPath (ClipOp.Difference)
+                clipPath(activeClipPath, clipOp = ClipOp.Difference) {
+                    drawDockTabs(
+                        tabs = tabs,
+                        painters = unselectedPainters,
+                        avatarBitmaps = avatarBitmaps,
+                        trackPaddingPx = trackPaddingPx,
+                        tabWidthPx = tabWidthPx,
+                        dockTop = dockTop,
+                        dockHeightPx = dockHeightPx,
+                        tintColor = if (isDark) Color(0xFFB8C4D4) else Color(0xFF4F5D6E),
+                        scaleFactor = 1f,
+                        textMeasurer = textMeasurer,
+                        isSelectedPass = false,
+                        accentColor = accentColor,
+                        isDark = isDark
+                    )
+                }
+
+                // Layer 2B: Selected filled/accent icons & labels clipped inside lensPath, magnified up to 1.16×
+                val selectedIconScale = 1f + (LiquidGlassDefaults.SelectedIconMaxScale - 1f) * lift
+                clipPath(activeClipPath) {
+                    drawDockTabs(
+                        tabs = tabs,
+                        painters = selectedPainters,
+                        avatarBitmaps = avatarBitmaps,
+                        trackPaddingPx = trackPaddingPx,
+                        tabWidthPx = tabWidthPx,
+                        dockTop = dockTop,
+                        dockHeightPx = dockHeightPx,
+                        tintColor = if (isDark) Color.White else accentColor,
+                        scaleFactor = selectedIconScale,
+                        textMeasurer = textMeasurer,
+                        isSelectedPass = true,
+                        accentColor = accentColor,
+                        isDark = isDark
+                    )
+                }
+            }
+
+            // Record Layers 1 + 1.5 + 2 into dockCompositeLayer ONLY when lift > 0.01f
+            if (lift > 0.01f) {
+                dockCompositeLayer.record(size = intSize) {
+                    drawBaseDockLayers()
+                }
+                drawLayer(dockCompositeLayer)
+
+                // === LAYER 4 (Outer shadow part — strictly outside lens using EVEN_ODD) ===
+                drawLensOuterShadow(
+                    lensRect = lensRect,
+                    lensRadius = lensRadius,
+                    offsetYPx = outerShadowOffsetYPx * lift,
+                    blurPx = outerShadowBlurPx,
+                    lift = lift,
+                    isDark = isDark,
+                    canvasWidth = w,
+                    canvasHeight = h
+                )
+
+                // === LAYER 3: Lifted crystal-clear refractive lens ABOVE icons ===
+                drawLiquidGlassLiftedLensOverlay(
+                    lensRect = lensRect,
+                    lensRadius = lensRadius,
+                    lensPath = lensPath,
+                    backdropLayer = if (hasLiveBackdrop) backdropLayer else null,
+                    dockCompositeLayer = dockCompositeLayer,
+                    lensBackdropLayer = lensBackdropLayer,
+                    lensCompositeLayer = lensCompositeLayer,
+                    intSize = intSize,
+                    dpr = density.density,
+                    style = style,
+                    isDark = isDark,
+                    lift = lift,
+                    dockRect = dockRect
+                )
+
+                // === LAYER 4 (Upper inner shadow — deflated inward by 1.25dp) ===
+                drawLensInnerShadow(
+                    lensRect = lensRect,
+                    lensRadius = lensRadius,
+                    insetPx = innerShadowInsetPx,
+                    lift = lift,
+                    isDark = isDark
+                )
+            } else {
+                // At rest: render directly with ZERO lens shader / composite layer GPU cost
+                drawBaseDockLayers()
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawDockCapsuleShadow(rect: Rect, radiusPx: Float, isDark: Boolean) {
+    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        color = Color.Black.copy(alpha = if (isDark) 0.42f else 0.16f).toArgb()
+        maskFilter = BlurMaskFilter(12.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
+    }
+    drawContext.canvas.nativeCanvas.drawRoundRect(
+        AndroidRectF(rect.left, rect.top + 5.dp.toPx(), rect.right, rect.bottom + 5.dp.toPx()),
+        radiusPx,
+        radiusPx,
+        paint
+    )
+}
+
+private fun DrawScope.drawDockCapsuleFallback(
+    rect: Rect,
+    radiusPx: Float,
+    isDark: Boolean,
+    style: LiquidGlassStyle
+) {
+    val gradient = Brush.verticalGradient(
+        colors = if (isDark) {
+            listOf(Color(0xB8212D3C), Color(0x9E141B26), Color(0xAE0E141D))
+        } else {
+            listOf(Color(0xE0FFFFFF), style.glassColor.copy(alpha = 0.78f), Color(0xCCE6EBF2))
+        },
+        startY = rect.top,
+        endY = rect.bottom
+    )
+    drawRoundRect(
+        brush = gradient,
+        topLeft = rect.topLeft,
+        size = rect.size,
+        cornerRadius = CornerRadius(radiusPx, radiusPx)
+    )
+}
+
+/**
+ * Layer 1.5 — Resting selection pill indicator.
+ * - Dark mode: BlendMode.Plus 13% white + soft top white gradient.
+ * - Light mode: BlendMode.ColorBurn #D2D2D2 (85%) + 7% black SrcOver.
+ */
+private fun DrawScope.drawRestingSelectionPill(
+    rect: Rect,
+    cornerRadiusPx: Float,
+    isDark: Boolean,
+    opacity: Float
+) {
+    val cr = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+    if (isDark) {
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.13f * opacity),
+            topLeft = rect.topLeft,
+            size = rect.size,
+            cornerRadius = cr,
+            blendMode = BlendMode.Plus
+        )
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.16f * opacity),
+                    Color.White.copy(alpha = 0.02f * opacity),
+                    Color.Transparent
+                ),
+                startY = rect.top,
+                endY = rect.bottom
+            ),
+            topLeft = rect.topLeft,
+            size = rect.size,
+            cornerRadius = cr
+        )
+    } else {
+        drawRoundRect(
+            color = Color(0xFFD2D2D2).copy(alpha = 0.85f * opacity),
+            topLeft = rect.topLeft,
+            size = rect.size,
+            cornerRadius = cr,
+            blendMode = BlendMode.ColorBurn
+        )
+        drawRoundRect(
+            color = Color.Black.copy(alpha = 0.07f * opacity),
+            topLeft = rect.topLeft,
+            size = rect.size,
+            cornerRadius = cr,
+            blendMode = BlendMode.SrcOver
+        )
+    }
+}
+
+private fun DrawScope.drawDockTabs(
+    tabs: List<DockTabItem>,
+    painters: List<androidx.compose.ui.graphics.painter.Painter>,
+    avatarBitmaps: List<ImageBitmap?>,
+    trackPaddingPx: Float,
+    tabWidthPx: Float,
+    dockTop: Float,
+    dockHeightPx: Float,
+    tintColor: Color,
+    scaleFactor: Float,
+    textMeasurer: TextMeasurer,
+    isSelectedPass: Boolean,
+    accentColor: Color,
+    isDark: Boolean
+) {
+    val iconSizePx = 22.dp.toPx()
+    val badgeHeightPx = 15.dp.toPx()
+    val badgeMinPadPx = 4.dp.toPx()
+
+    tabs.forEachIndexed { index, tab ->
+        val cx = trackPaddingPx + tabWidthPx * index + tabWidthPx * 0.5f
+        val cy = dockTop + dockHeightPx * 0.5f
+
+        withTransform({
+            scale(scaleFactor, scaleFactor, pivot = Offset(cx, cy))
+        }) {
+            val iconTop = dockTop + 10.dp.toPx()
+            val avatar = avatarBitmaps.getOrNull(index)
+            if (avatar != null) {
+                val avatarSize = 23.dp.toPx()
+                val avatarRect = Rect(
+                    cx - avatarSize * 0.5f,
+                    iconTop - 0.5.dp.toPx(),
+                    cx + avatarSize * 0.5f,
+                    iconTop - 0.5.dp.toPx() + avatarSize
+                )
+                val avatarPath = Path().apply { addOval(avatarRect) }
+                clipPath(avatarPath) {
+                    drawImage(
+                        image = avatar,
+                        dstOffset = IntOffset(avatarRect.left.roundToInt(), avatarRect.top.roundToInt()),
+                        dstSize = IntSize(avatarRect.width.roundToInt(), avatarRect.height.roundToInt())
+                    )
+                }
+                if (isSelectedPass) {
+                    drawCircle(
+                        color = accentColor,
+                        radius = avatarSize * 0.5f + 1.5.dp.toPx(),
+                        center = avatarRect.center,
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                }
+            } else {
+                val painter = painters[index]
+                withTransform({
+                    translate(left = cx - iconSizePx * 0.5f, top = iconTop)
+                }) {
+                    with(painter) {
+                        draw(
+                            size = Size(iconSizePx, iconSizePx),
+                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tintColor)
+                        )
+                    }
+                }
+            }
+
+            // Tab label
+            val textStyle = TextStyle(
+                color = tintColor,
+                fontSize = 10.sp,
+                fontWeight = if (isSelectedPass) FontWeight.SemiBold else FontWeight.Medium
+            )
+            val measured = textMeasurer.measure(
+                text = tab.label,
+                style = textStyle,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            val textX = cx - measured.size.width * 0.5f
+            val textY = dockTop + 36.dp.toPx()
+            drawText(
+                textLayoutResult = measured,
+                topLeft = Offset(textX, textY)
+            )
+
+            // Unread / permission badge
+            val badge = tab.badgeText
+            if (!badge.isNullOrEmpty()) {
+                val badgeTextResult = textMeasurer.measure(
+                    text = badge,
+                    style = TextStyle(
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                val bw = max(badgeHeightPx, badgeTextResult.size.width + badgeMinPadPx * 2f)
+                val bx = cx + 6.dp.toPx()
+                val by = iconTop - 3.dp.toPx()
+                val badgeColor = if (tab.isBadgeAlert) Color(0xFFE53935) else if (isDark) Color(0xFF4BA2F5) else accentColor
+                drawRoundRect(
+                    color = badgeColor,
+                    topLeft = Offset(bx, by),
+                    size = Size(bw, badgeHeightPx),
+                    cornerRadius = CornerRadius(badgeHeightPx * 0.5f, badgeHeightPx * 0.5f)
+                )
+                drawText(
+                    textLayoutResult = badgeTextResult,
+                    topLeft = Offset(
+                        bx + (bw - badgeTextResult.size.width) * 0.5f,
+                        by + (badgeHeightPx - badgeTextResult.size.height) * 0.5f
+                    )
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Layer 3 — Crystal-clear lifted refractive lens (`LiquidGlassLiftedLensOverlay`).
+ * Draws `backdropLayer` first (covering ±8dp vertical overhang outside the dock), then draws
+ * `dockCompositeLayer` (1:1 aligned over the dock & magnified icons) through `INTERACTIVE_INDICATOR_AGSL`.
+ */
+private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
+    lensRect: Rect,
+    lensRadius: Float,
+    lensPath: Path,
+    backdropLayer: GraphicsLayer?,
+    dockCompositeLayer: GraphicsLayer,
+    lensBackdropLayer: GraphicsLayer,
+    lensCompositeLayer: GraphicsLayer,
+    intSize: IntSize,
+    dpr: Float,
+    style: LiquidGlassStyle,
+    isDark: Boolean,
+    lift: Float,
+    dockRect: Rect
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val bgEffect = LiquidGlassShaders.createInteractiveIndicatorEffect(
+            lensWidthPx = lensRect.width,
+            lensHeightPx = lensRect.height,
+            lensOriginX = lensRect.left,
+            lensOriginY = lensRect.top,
+            cornerRadiusPx = lensRadius,
+            dpr = dpr,
+            glassColor = Color.Transparent, // uGlassColor.a = 0.0
+            lightAngleDeg = style.lightAngleDeg,
+            lightIntensity = if (isDark) 0.95f else 0.85f,
+            ambientStrength = if (isDark) 0.45f else 0.35f,
+            saturation = style.saturation,
+            chromaticAberration = style.chromaticAberration * 1.15f,
+            glowIntensity = if (isDark) 0.65f else 0.42f,
+            interactionIntensity = lift,
+            hasBackground = true,
+            ambientRim = if (isDark) 0.92f else 0.78f,
+            baseAlphaMultiplier = 1.0f,
+            edgeAlphaMultiplier = 1.0f,
+            rimThicknessDp = 1.4f,
+            rimSmoothingDp = 1.6f,
+            edgeAbsorption = style.edgeAbsorption,
+            texMinX = 0f,
+            texMinY = 0f,
+            texMaxX = size.width,
+            texMaxY = size.height,
+            visibility = lift
+        )
+
+        val fgEffect = LiquidGlassShaders.createInteractiveIndicatorEffect(
+            lensWidthPx = lensRect.width,
+            lensHeightPx = lensRect.height,
+            lensOriginX = lensRect.left,
+            lensOriginY = lensRect.top,
+            cornerRadiusPx = lensRadius,
+            dpr = dpr,
+            glassColor = Color.Transparent, // uGlassColor.a = 0.0
+            lightAngleDeg = style.lightAngleDeg,
+            lightIntensity = if (isDark) 1.05f else 0.92f,
+            ambientStrength = if (isDark) 0.50f else 0.38f,
+            saturation = style.saturation,
+            chromaticAberration = style.chromaticAberration * 1.25f,
+            glowIntensity = if (isDark) 0.70f else 0.48f,
+            interactionIntensity = lift,
+            hasBackground = true,
+            ambientRim = if (isDark) 1.0f else 0.84f,
+            baseAlphaMultiplier = 1.0f,
+            edgeAlphaMultiplier = 1.0f,
+            rimThicknessDp = 1.3f,
+            rimSmoothingDp = 1.5f,
+            edgeAbsorption = style.edgeAbsorption,
+            texMinX = dockRect.left,
+            texMinY = dockRect.top,
+            texMaxX = dockRect.right,
+            texMaxY = dockRect.bottom,
+            visibility = lift
+        )
+
+        if (bgEffect != null && fgEffect != null) {
+            clipPath(lensPath) {
+                // First pass: live backdrop (handles ±8dp vertical overhang outside the dock)
+                if (backdropLayer != null) {
+                    lensBackdropLayer.renderEffect = bgEffect.asComposeRenderEffect()
+                    lensBackdropLayer.record(size = intSize) {
+                        drawLayer(backdropLayer)
+                    }
+                    drawLayer(lensBackdropLayer)
+                }
+
+                // Second pass: 1:1 dock composite layer refracted through the same lens geometry
+                clipPath(Path().apply { addRoundRect(RoundRect(dockRect, CornerRadius(dockRect.height * 0.5f))) }) {
+                    lensCompositeLayer.renderEffect = fgEffect.asComposeRenderEffect()
+                    lensCompositeLayer.record(size = intSize) {
+                        drawLayer(dockCompositeLayer)
+                    }
+                    drawLayer(lensCompositeLayer)
+                }
+            }
+            return
+        }
+    }
+
+    // Safe API 23-32 fallback: crisp optical lens sheen without blur/crash
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (if (isDark) 0.24f else 0.42f) * lift),
+                Color.Transparent,
+                Color.White.copy(alpha = (if (isDark) 0.12f else 0.22f) * lift)
+            ),
+            startY = lensRect.top,
+            endY = lensRect.bottom
+        ),
+        topLeft = lensRect.topLeft,
+        size = lensRect.size,
+        cornerRadius = CornerRadius(lensRadius, lensRadius)
+    )
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (if (isDark) 0.72f else 0.92f) * lift),
+                Color.White.copy(alpha = 0.14f * lift),
+                Color.White.copy(alpha = (if (isDark) 0.40f else 0.62f) * lift)
+            ),
+            startY = lensRect.top,
+            endY = lensRect.bottom
+        ),
+        topLeft = lensRect.topLeft,
+        size = lensRect.size,
+        cornerRadius = CornerRadius(lensRadius, lensRadius),
+        style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    )
+}
+
+/**
+ * Layer 4A — Outer shadow (offsetY = 7dp, blur = 3dp * 1.5 = 4.5dp).
+ * Clipped strictly OUTSIDE the lens using `Path.FillType.EVEN_ODD` so the glass interior stays clear.
+ */
+private fun DrawScope.drawLensOuterShadow(
+    lensRect: Rect,
+    lensRadius: Float,
+    offsetYPx: Float,
+    blurPx: Float,
+    lift: Float,
+    isDark: Boolean,
+    canvasWidth: Float,
+    canvasHeight: Float
+) {
+    val nativeCanvas = drawContext.canvas.nativeCanvas
+    val outerClip = AndroidPath().apply {
+        fillType = AndroidPath.FillType.EVEN_ODD
+        addRect(-40f, -40f, canvasWidth + 40f, canvasHeight + 60f, AndroidPath.Direction.CW)
+        addRoundRect(
+            AndroidRectF(lensRect.left, lensRect.top, lensRect.right, lensRect.bottom),
+            lensRadius,
+            lensRadius,
+            AndroidPath.Direction.CW
+        )
+    }
+
+    val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        color = Color.Black.copy(alpha = (if (isDark) 0.50f else 0.24f) * lift).toArgb()
+        maskFilter = BlurMaskFilter(blurPx.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
+    }
+
+    nativeCanvas.save()
+    nativeCanvas.clipPath(outerClip)
+    nativeCanvas.drawRoundRect(
+        AndroidRectF(
+            lensRect.left,
+            lensRect.top + offsetYPx,
+            lensRect.right,
+            lensRect.bottom + offsetYPx
+        ),
+        lensRadius,
+        lensRadius,
+        shadowPaint
+    )
+    nativeCanvas.restore()
+}
+
+/**
+ * Layer 4B — Upper inner shadow deflated inward by 1.25dp so the outermost 0..1.25dp specular rim stays bright.
+ */
+private fun DrawScope.drawLensInnerShadow(
+    lensRect: Rect,
+    lensRadius: Float,
+    insetPx: Float,
+    lift: Float,
+    isDark: Boolean
+) {
+    val innerRect = lensRect.deflate(insetPx)
+    if (innerRect.width <= 2f || innerRect.height <= 2f) return
+    val innerRadius = (lensRadius - insetPx).coerceAtLeast(1f)
+    val innerPath = Path().apply {
+        addRoundRect(RoundRect(innerRect, CornerRadius(innerRadius, innerRadius)))
+    }
+    clipPath(innerPath) {
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.Black.copy(alpha = (if (isDark) 0.22f else 0.11f) * lift),
+                    Color.Transparent
+                ),
+                startY = innerRect.top,
+                endY = innerRect.top + innerRect.height * 0.34f
+            ),
+            topLeft = innerRect.topLeft,
+            size = innerRect.size,
+            cornerRadius = CornerRadius(innerRadius, innerRadius)
+        )
+        // Bright outer rim accent inside top edge
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = (if (isDark) 0.42f else 0.72f) * lift),
+                    Color.Transparent
+                ),
+                startY = innerRect.top,
+                endY = innerRect.top + innerRect.height * 0.45f
+            ),
+            topLeft = innerRect.topLeft,
+            size = innerRect.size,
+            cornerRadius = CornerRadius(innerRadius, innerRadius),
+            style = Stroke(width = 0.75.dp.toPx())
+        )
+    }
+}

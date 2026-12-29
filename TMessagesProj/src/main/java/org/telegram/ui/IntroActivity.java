@@ -45,6 +45,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -107,6 +108,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     private TextView startMessagingButton;
     private FrameLayout frameLayout2;
     private FrameLayout frameContainerView;
+    private ImageView lotmEmblemView;
 
     private RLottieDrawable darkThemeDrawable;
 
@@ -154,9 +156,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public View createView(Context context) {
-        logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo).mutate();
-        logoDrawable.setBounds(0, dp(8.666f), dp(115), dp(35));
-        SpannableStringBuilder ssb = new SpannableStringBuilder(LocaleController.getString(R.string.Page1Title));
+        logoDrawable = context.getResources().getDrawable(R.drawable.lotm_wordmark).mutate();
+        logoDrawable.setBounds(0, dp(6f), dp(122), dp(38f));
+        logoDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.SRC_IN));
+        SpannableStringBuilder ssb = new SpannableStringBuilder("LOTM");
         ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         titles[0] = ssb;
 
@@ -249,7 +252,24 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         frameContainerView.addView(frameLayout2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 78, 0, 0));
 
         TextureView textureView = new TextureView(context);
+        textureView.setAlpha(0f);
         frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));
+        lotmEmblemView = new ImageView(context);
+        lotmEmblemView.setImageResource(R.drawable.lotm_intro_emblem);
+        lotmEmblemView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        frameLayout2.addView(lotmEmblemView, LayoutHelper.createFrame(162, 162, Gravity.CENTER));
+        ValueAnimator breathAnim = ValueAnimator.ofFloat(0.96f, 1.04f);
+        breathAnim.setDuration(2600);
+        breathAnim.setRepeatMode(ValueAnimator.REVERSE);
+        breathAnim.setRepeatCount(ValueAnimator.INFINITE);
+        breathAnim.addUpdateListener(anim -> {
+            if (lotmEmblemView != null) {
+                float s = (float) anim.getAnimatedValue();
+                lotmEmblemView.setScaleX(s);
+                lotmEmblemView.setScaleY(s);
+            }
+        });
+        breathAnim.start();
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
@@ -302,6 +322,13 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             @Override
             public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
                 bottomPages.setPageOffset(position, positionOffset);
+
+                if (lotmEmblemView != null) {
+                    float page0Alpha = position == 0 ? (1f - Math.min(1f, Math.abs(positionOffset) * 1.4f)) : 0f;
+                    lotmEmblemView.setAlpha(page0Alpha);
+                    lotmEmblemView.setVisibility(page0Alpha > 0.01f ? View.VISIBLE : View.INVISIBLE);
+                    textureView.setAlpha(1f - page0Alpha);
+                }
 
                 float width = viewPager.getMeasuredWidth();
                 if (width == 0) {

@@ -82,7 +82,10 @@ import org.telegram.utils.glass.GlassSettings;
 import org.telegram.utils.glass.source.GlassSourceColor;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
+import android.graphics.Bitmap;
+import androidx.compose.ui.platform.ComposeView;
 import org.telegram.ui.Components.glass.GlassTabView;
+import org.telegram.ui.liquidglass.MainTabsComposeBridge;
 import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.Wallet.WalletActivity;
 
@@ -153,6 +156,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private MainTabsLayout tabsView;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
+    private MainTabsComposeBridge liquidGlassBridge;
+    private ComposeView liquidGlassComposeView;
+    private boolean isCapturingBackdrop;
+    private String unreadBadgeText;
+    private String contactsBadgeText;
+    private Bitmap cachedProfileAvatar;
 
     public MainTabsActivity() {
         super();
@@ -254,13 +263,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     protected FrameLayout createContentView(Context context) {
-        return new FrameLayout(context) {
+        FrameLayout root = new FrameLayout(context) {
             @Override
             protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
                 super.onLayout(changed, left, top, right, bottom);
                 checkUi_tabsPosition();
                 checkUi_fadeView();
                 blur3_updateFragmentsGlass();
+                if (changed && liquidGlassBridge != null && !isCapturingBackdrop) {
+                    liquidGlassBridge.invalidateBackdrop();
+                }
             }
 
             @Override
@@ -278,6 +290,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 blur3_updateFadeColors();
             }
         };
+        root.setClipChildren(false);
+        root.setClipToPadding(false);
+        return root;
     }
 
     private int getEstBackgroundColor() {
@@ -341,7 +356,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return;
         }
         if (newsTabShown) {
+            contactsBadgeText = null;
             tabs[INDEX_CONTACTS].setCounter(null, true, false);
+            syncLiquidGlassTabs();
             return;
         }
         final boolean hasPermission = ContactsController.hasContactsPermission();
@@ -349,10 +366,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             MessagesController.getGlobalNotificationsSettings().edit().putBoolean("askAboutContacts2", true).apply();
         }
         if (UserConfig.getInstance(currentAccount).syncContacts && !hasPermission && MessagesController.getGlobalNotificationsSettings().getBoolean("askAboutContacts2", true)) {
+            contactsBadgeText = "!";
             tabs[INDEX_CONTACTS].setCounter("!", true, true);
         } else {
+            contactsBadgeText = null;
             tabs[INDEX_CONTACTS].setCounter(null, true, true);
         }
+        syncLiquidGlassTabs();
     }
 
     @Override
@@ -446,11 +466,66 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         fadeView.setBackground(fadeDrawable);
 
         contentView.addView(fadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
+        fadeView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (b - t > 0 && r - l > 0) {
+                MainTabsComposeBridge.applyProgressiveBlur(fadeView, true, 16f);
+            }
+        });
+
+        tabsView.setVisibility(View.INVISIBLE);
+        tabsView.setClickable(false);
+        tabsView.setEnabled(false);
+        tabsView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
         tabsViewWrapper = new FrameLayout(context);
-        tabsViewWrapper.setOnClickListener(v -> {});
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        tabsViewWrapper.setClipChildren(false);
         tabsViewWrapper.setClipToPadding(false);
+        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+
+        liquidGlassBridge = new MainTabsComposeBridge(
+            new MainTabsComposeBridge.TabActionListener() {
+                @Override
+                public void onTabSelected(int position, int tabId) {
+                    if (viewPager.isManualScrolling() || viewPager.isTouch()) {
+                        return;
+                    }
+                    final int mappedPosition = indexToPosition(tabId);
+                    if (viewPager.getCurrentPosition() == mappedPosition) {
+                        final BaseFragment fragment = getCurrentVisibleFragment();
+                        if (fragment instanceof MainTabsActivity.TabFragmentDelegate) {
+                            ((MainTabsActivity.TabFragmentDelegate) fragment).onParentScrollToTop();
+                        }
+                        return;
+                    }
+                    selectTab(mappedPosition, true);
+                    viewPager.scrollToPosition(mappedPosition);
+                }
+
+                @Override
+                public void onTabLongPressed(int position, int tabId) {
+                    final View anchor = tabs != null && tabId >= 0 && tabId < tabs.length && tabs[tabId] != null
+                        ? tabs[tabId]
+                        : (liquidGlassComposeView != null ? liquidGlassComposeView : tabsViewWrapper);
+                    if (tabId == INDEX_CHATS) {
+                        openFoldersSelector(anchor);
+                    } else if (tabId == INDEX_NEWS) {
+                        openNewsSettings(anchor);
+                    } else if (tabId == INDEX_CONTACTS) {
+                        openContactsSelector(anchor);
+                    } else if (tabId == INDEX_CALLS) {
+                        openCallsSelector(anchor);
+                    } else if (tabId == INDEX_PROFILE) {
+                        openAccountSelector(anchor);
+                    }
+                }
+            },
+            this::drawLiquidGlassBackdrop
+        );
+        liquidGlassComposeView = liquidGlassBridge.createComposeView(context);
+        tabsViewWrapper.addView(
+            liquidGlassComposeView,
+            LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 94, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL)
+        );
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
 
         updateLayoutWrapper = new UpdateLayoutWrapper(context);
@@ -461,9 +536,84 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             updateLayout.updateAppUpdateViews(currentAccount, false);
         }
 
+        cachedProfileAvatar = MainTabsComposeBridge.loadUserAvatarBitmap(currentAccount);
+        syncLiquidGlassTheme();
+        syncLiquidGlassTabs();
         updateLayout();
         checkUnreadCount(false);
         return contentView;
+    }
+
+    private void drawLiquidGlassBackdrop(Canvas canvas, int width, int height, float originX, float dockTopPx) {
+        if (isCapturingBackdrop || contentView == null || liquidGlassComposeView == null) {
+            return;
+        }
+        isCapturingBackdrop = true;
+        try {
+            final int[] composeLoc = new int[2];
+            final int[] contentLoc = new int[2];
+            liquidGlassComposeView.getLocationInWindow(composeLoc);
+            contentView.getLocationInWindow(contentLoc);
+
+            final float insetShift = (tabsViewWrapper != null ? (tabsViewWrapper.getPaddingLeft() - tabsViewWrapper.getPaddingRight()) * 0.5f : 0f);
+            final float dx = (contentView.getWidth() - width) * 0.5f + insetShift;
+            final float dy = composeLoc[1] - contentLoc[1];
+
+            canvas.drawColor(getEstBackgroundColor());
+            canvas.save();
+            canvas.translate(-dx, -dy);
+
+            final GlassSourceRenderNode source = getActiveTabSource();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && source != null && contentView.getWidth() > 0 && contentView.getHeight() > 0) {
+                source.draw(canvas, 0, 0, contentView.getWidth(), contentView.getHeight());
+            } else if (viewPager != null) {
+                viewPager.draw(canvas);
+            }
+            canvas.restore();
+        } catch (Throwable ignored) {
+            // Safe fallback on devices where nested RenderNode draw is unsupported
+        } finally {
+            isCapturingBackdrop = false;
+        }
+    }
+
+    private void syncLiquidGlassTheme() {
+        if (liquidGlassBridge == null) return;
+        final boolean isDark = Theme.isCurrentThemeDark();
+        final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        liquidGlassBridge.updateTheme(isDark, accent);
+    }
+
+    private void syncLiquidGlassTabs() {
+        if (liquidGlassBridge == null) return;
+        final int thirdTabId = callsTabShown ? INDEX_CALLS : INDEX_SETTINGS;
+        final int[] ids;
+        final String[] labels;
+        final String[] badges;
+        final boolean[] alerts;
+        if (newsTabShown) {
+            ids = new int[]{ INDEX_NEWS, INDEX_CHATS, thirdTabId, INDEX_PROFILE };
+            labels = new String[]{
+                getString(R.string.NewsTitle),
+                getString(R.string.MainTabsChats),
+                getString(callsTabShown ? R.string.MainTabsCalls : R.string.Settings),
+                getString(R.string.MainTabsProfile)
+            };
+            badges = new String[]{ null, unreadBadgeText, null, null };
+            alerts = new boolean[]{ false, false, false, false };
+        } else {
+            ids = new int[]{ INDEX_CHATS, INDEX_CONTACTS, thirdTabId, INDEX_PROFILE };
+            labels = new String[]{
+                getString(R.string.MainTabsChats),
+                getString(R.string.MainTabsContacts),
+                getString(callsTabShown ? R.string.MainTabsCalls : R.string.Settings),
+                getString(R.string.MainTabsProfile)
+            };
+            badges = new String[]{ unreadBadgeText, contactsBadgeText, null, null };
+            alerts = new boolean[]{ false, contactsBadgeText != null, false, false };
+        }
+        final int currentPos = viewPager != null ? viewPager.getCurrentPosition() : positionChats();
+        liquidGlassBridge.updateTabs(ids, labels, badges, alerts, cachedProfileAvatar, currentPos);
     }
 
     private void checkUnreadCount(boolean animated) {
@@ -474,10 +624,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final int unreadCount = MessagesStorage.getInstance(currentAccount).getMainUnreadCount();
         if (unreadCount > 0) {
             final String unreadCountFmt = LocaleController.formatNumber(unreadCount, ',');
+            unreadBadgeText = unreadCountFmt;
             tabs[INDEX_CHATS].setCounter(unreadCountFmt, false, animated);
         } else {
+            unreadBadgeText = null;
             tabs[INDEX_CHATS].setCounter(null, false, animated);
         }
+        syncLiquidGlassTabs();
     }
 
     public boolean openContactsSelector(View anchor) {
@@ -835,10 +988,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (isDragByGesture) {
                 selectTab(Math.round(position), true);
             }
+            if (liquidGlassBridge != null) {
+                liquidGlassBridge.updatePagerScroll(position);
+            }
         }
 
         checkUi_fadeView();
         blur3_invalidateBlur();
+        if (liquidGlassBridge != null && !isCapturingBackdrop) {
+            liquidGlassBridge.invalidateBackdrop();
+        }
         contentView.invalidate();
     }
 
@@ -937,6 +1096,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         for (int a = 0; a < tabs.length; a++) {
             GlassTabView tab = tabs[a];
             tab.setSelected(indexToPosition(a) == position, animated);
+        }
+        if (liquidGlassBridge != null) {
+            liquidGlassBridge.updateSelection(position);
         }
     }
 
@@ -1088,6 +1250,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
                 tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
             }
+            cachedProfileAvatar = MainTabsComposeBridge.loadUserAvatarBitmap(currentAccount);
+            syncLiquidGlassTabs();
         } else if (id == NotificationCenter.contactsPermissionBadgeCheck) {
             checkContactsTabBadge();
         } else if (id == NotificationCenter.appConfigUpdated || id == NotificationCenter.currentUserPremiumStatusChanged || id == NotificationCenter.callTabsVisibleToggled) {
@@ -1176,6 +1340,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.setViewVisible(tabs[INDEX_SETTINGS], !callsTabShown, animated);
             tabsView.setViewVisible(tabs[INDEX_CALLS], callsTabShown, animated);
         }
+        syncLiquidGlassTabs();
     }
 
     private NotificationCenter.ObserversGroup observersGroup;
@@ -1212,6 +1377,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         destroyed = true;
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
+
+        if (liquidGlassBridge != null) {
+            liquidGlassBridge.dispose();
+            liquidGlassBridge = null;
+            liquidGlassComposeView = null;
+        }
 
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
@@ -1257,10 +1428,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final float scale = lerp(0.85f, 1f, factor);
 
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
-        tabsView.setClickable(factor > 1);
-        tabsView.setEnabled(factor > 1);
-        tabsView.setAlpha(factor);
-        tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+        tabsView.setClickable(false);
+        tabsView.setEnabled(false);
+        tabsView.setVisibility(View.INVISIBLE);
+        if (liquidGlassComposeView != null) {
+            liquidGlassComposeView.setAlpha(factor);
+            liquidGlassComposeView.setEnabled(factor > 0.5f);
+            liquidGlassComposeView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+        }
     }
 
     @Override
@@ -1381,6 +1556,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             iBlur3SourceTabFrosted.invalidateRenderer();
             blur3_invalidateBlur();
         }
+        if (liquidGlassBridge != null && !isCapturingBackdrop) {
+            liquidGlassBridge.invalidateBackdrop();
+        }
     }
 
     /** The tabs go to the capture of the page under them: the full width, the place of the shown tabs whatever they do. */
@@ -1402,7 +1580,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (top >= view.getHeight()) {
                 fragment.setParentGlass(null, null);
             } else {
-                tabsCapturePosition.set(0, top - dp(1), view.getWidth(), bottom + dp(1));
+                tabsCapturePosition.set(0, Math.max(0, top - dp(18)), view.getWidth(), Math.min(view.getHeight(), bottom + dp(18)));
                 fragment.setParentGlass(tabsCapturePosition, onFragmentGlassCaptured);
             }
         }
@@ -1437,6 +1615,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsViewBackground.updateColors();
         }
         blur3_invalidateBlur();
+        syncLiquidGlassTheme();
+        if (liquidGlassBridge != null && !isCapturingBackdrop) {
+            liquidGlassBridge.invalidateBackdrop();
+        }
         if (fadeView != null) {
             fadeView.invalidate();
         }
