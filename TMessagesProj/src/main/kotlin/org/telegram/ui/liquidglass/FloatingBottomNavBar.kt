@@ -62,6 +62,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -69,8 +70,10 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -115,6 +118,8 @@ fun FloatingBottomNavBar(
     if (tabs.isEmpty()) return
 
     val density = LocalDensity.current
+    val recordDensity: Density = density
+    val recordLayoutDirection: LayoutDirection = LocalLayoutDirection.current
     val haptic = LocalHapticFeedback.current
     val viewConfig = LocalViewConfiguration.current
     val scope = rememberCoroutineScope()
@@ -376,18 +381,51 @@ fun FloatingBottomNavBar(
 
             val intSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1))
 
-            // Record live backdrop content behind the dock into backdropLayer
+            // Record live backdrop content behind the dock into backdropLayer using explicit 4-arg GraphicsLayer.record
+            // (avoids Compose 1.8.1 LayoutNodeDrawScope.record infinite getDensity() recursion).
             val isHwCanvas = drawContext.canvas.nativeCanvas.isHardwareAccelerated
-            val hasLiveBackdrop = isHwCanvas && backdropDrawCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            if (hasLiveBackdrop) {
-                backdropLayer.record(size = intSize) {
-                    backdropDrawCallback?.invoke(
-                        drawContext.canvas.nativeCanvas,
-                        intSize.width,
-                        intSize.height,
-                        0f,
-                        dockTop
-                    )
+            var hasLiveBackdrop = false
+            if (isHwCanvas && backdropDrawCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                hasLiveBackdrop = runCatching {
+                    backdropLayer.record(
+                        density = recordDensity,
+                        layoutDirection = recordLayoutDirection,
+                        size = intSize
+                    ) {
+                        backdropDrawCallback.invoke(
+                            drawContext.canvas.nativeCanvas,
+                            intSize.width,
+                            intSize.height,
+                            0f,
+                            dockTop
+                        )
+                    }
+                }.isSuccess
+            }
+
+            // Pre-record dockGlassLayer outside drawBaseDockLayers to avoid nested GraphicsLayer.record calls
+            var hasDockGlassLayer = false
+            if (isHwCanvas && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveBackdrop) {
+                val glassEffect = LiquidGlassShaders.createLightweightGlassEffect(
+                    widthPx = dockRect.width,
+                    heightPx = dockRect.height,
+                    originX = dockRect.left,
+                    originY = dockRect.top,
+                    dpr = recordDensity.density,
+                    cornerRadiusPx = dockRadius,
+                    style = style
+                )
+                if (glassEffect != null) {
+                    hasDockGlassLayer = runCatching {
+                        dockGlassLayer.renderEffect = glassEffect.asComposeRenderEffect()
+                        dockGlassLayer.record(
+                            density = recordDensity,
+                            layoutDirection = recordLayoutDirection,
+                            size = intSize
+                        ) {
+                            drawLayer(backdropLayer)
+                        }
+                    }.isSuccess
                 }
             }
 
@@ -395,29 +433,12 @@ fun FloatingBottomNavBar(
             val drawBaseDockLayers: DrawScope.() -> Unit = {
                 // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL on API 33+ HW canvas, fallback below) ===
                 drawDockCapsuleShadow(dockRect, dockRadius, isDark)
-                if (isHwCanvas && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveBackdrop) {
-                    val glassEffect = LiquidGlassShaders.createLightweightGlassEffect(
-                        widthPx = dockRect.width,
-                        heightPx = dockRect.height,
-                        originX = dockRect.left,
-                        originY = dockRect.top,
-                        dpr = density.density,
-                        cornerRadiusPx = dockRadius,
-                        style = style
-                    )
-                    if (glassEffect != null) {
-                        runCatching {
-                            dockGlassLayer.renderEffect = glassEffect.asComposeRenderEffect()
-                            dockGlassLayer.record(size = intSize) {
-                                drawLayer(backdropLayer)
-                            }
-                            clipPath(dockPath) {
-                                drawLayer(dockGlassLayer)
-                            }
-                        }.onFailure {
-                            drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
+                if (hasDockGlassLayer) {
+                    runCatching {
+                        clipPath(dockPath) {
+                            drawLayer(dockGlassLayer)
                         }
-                    } else {
+                    }.onFailure {
                         drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
                     }
                 } else {
@@ -495,48 +516,60 @@ fun FloatingBottomNavBar(
 
             // Record Layers 1 + 1.5 + 2 into dockCompositeLayer ONLY when lift > 0.01f on a HW canvas
             if (lift > 0.01f && isHwCanvas) {
-                dockCompositeLayer.record(size = intSize) {
+                val compositeRecorded = runCatching {
+                    dockCompositeLayer.record(
+                        density = recordDensity,
+                        layoutDirection = recordLayoutDirection,
+                        size = intSize
+                    ) {
+                        drawBaseDockLayers()
+                    }
+                }.isSuccess
+                if (compositeRecorded) {
+                    drawLayer(dockCompositeLayer)
+
+                    // === LAYER 4 (Outer shadow part — strictly outside lens using EVEN_ODD) ===
+                    drawLensOuterShadow(
+                        lensRect = lensRect,
+                        lensRadius = lensRadius,
+                        offsetYPx = outerShadowOffsetYPx * lift,
+                        blurPx = outerShadowBlurPx,
+                        lift = lift,
+                        isDark = isDark,
+                        canvasWidth = w,
+                        canvasHeight = h
+                    )
+
+                    // === LAYER 3: Lifted crystal-clear refractive lens ABOVE icons ===
+                    drawLiquidGlassLiftedLensOverlay(
+                        lensRect = lensRect,
+                        lensRadius = lensRadius,
+                        lensPath = lensPath,
+                        backdropLayer = if (hasLiveBackdrop) backdropLayer else null,
+                        dockCompositeLayer = dockCompositeLayer,
+                        lensBackdropLayer = lensBackdropLayer,
+                        lensCompositeLayer = lensCompositeLayer,
+                        intSize = intSize,
+                        dpr = recordDensity.density,
+                        style = style,
+                        isDark = isDark,
+                        lift = lift,
+                        dockRect = dockRect,
+                        recordDensity = recordDensity,
+                        recordLayoutDirection = recordLayoutDirection
+                    )
+
+                    // === LAYER 4 (Upper inner shadow — deflated inward by 1.25dp) ===
+                    drawLensInnerShadow(
+                        lensRect = lensRect,
+                        lensRadius = lensRadius,
+                        insetPx = innerShadowInsetPx,
+                        lift = lift,
+                        isDark = isDark
+                    )
+                } else {
                     drawBaseDockLayers()
                 }
-                drawLayer(dockCompositeLayer)
-
-                // === LAYER 4 (Outer shadow part — strictly outside lens using EVEN_ODD) ===
-                drawLensOuterShadow(
-                    lensRect = lensRect,
-                    lensRadius = lensRadius,
-                    offsetYPx = outerShadowOffsetYPx * lift,
-                    blurPx = outerShadowBlurPx,
-                    lift = lift,
-                    isDark = isDark,
-                    canvasWidth = w,
-                    canvasHeight = h
-                )
-
-                // === LAYER 3: Lifted crystal-clear refractive lens ABOVE icons ===
-                drawLiquidGlassLiftedLensOverlay(
-                    lensRect = lensRect,
-                    lensRadius = lensRadius,
-                    lensPath = lensPath,
-                    backdropLayer = if (hasLiveBackdrop) backdropLayer else null,
-                    dockCompositeLayer = dockCompositeLayer,
-                    lensBackdropLayer = lensBackdropLayer,
-                    lensCompositeLayer = lensCompositeLayer,
-                    intSize = intSize,
-                    dpr = density.density,
-                    style = style,
-                    isDark = isDark,
-                    lift = lift,
-                    dockRect = dockRect
-                )
-
-                // === LAYER 4 (Upper inner shadow — deflated inward by 1.25dp) ===
-                drawLensInnerShadow(
-                    lensRect = lensRect,
-                    lensRadius = lensRadius,
-                    insetPx = innerShadowInsetPx,
-                    lift = lift,
-                    isDark = isDark
-                )
             } else {
                 // At rest: render directly with ZERO lens shader / composite layer GPU cost
                 drawBaseDockLayers()
@@ -771,7 +804,9 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
     style: LiquidGlassStyle,
     isDark: Boolean,
     lift: Float,
-    dockRect: Rect
+    dockRect: Rect,
+    recordDensity: Density,
+    recordLayoutDirection: LayoutDirection
 ) {
     if (drawContext.canvas.nativeCanvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val bgEffect = LiquidGlassShaders.createInteractiveIndicatorEffect(
@@ -834,22 +869,32 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
 
         if (bgEffect != null && fgEffect != null) {
             val drawn = runCatching {
+                if (backdropLayer != null) {
+                    lensBackdropLayer.renderEffect = bgEffect.asComposeRenderEffect()
+                    lensBackdropLayer.record(
+                        density = recordDensity,
+                        layoutDirection = recordLayoutDirection,
+                        size = intSize
+                    ) {
+                        drawLayer(backdropLayer)
+                    }
+                }
+                lensCompositeLayer.renderEffect = fgEffect.asComposeRenderEffect()
+                lensCompositeLayer.record(
+                    density = recordDensity,
+                    layoutDirection = recordLayoutDirection,
+                    size = intSize
+                ) {
+                    drawLayer(dockCompositeLayer)
+                }
                 clipPath(lensPath) {
                     // First pass: live backdrop (handles ±8dp vertical overhang outside the dock)
                     if (backdropLayer != null) {
-                        lensBackdropLayer.renderEffect = bgEffect.asComposeRenderEffect()
-                        lensBackdropLayer.record(size = intSize) {
-                            drawLayer(backdropLayer)
-                        }
                         drawLayer(lensBackdropLayer)
                     }
 
                     // Second pass: 1:1 dock composite layer refracted through the same lens geometry
                     clipPath(Path().apply { addRoundRect(RoundRect(dockRect, CornerRadius(dockRect.height * 0.5f))) }) {
-                        lensCompositeLayer.renderEffect = fgEffect.asComposeRenderEffect()
-                        lensCompositeLayer.record(size = intSize) {
-                            drawLayer(dockCompositeLayer)
-                        }
                         drawLayer(lensCompositeLayer)
                     }
                 }
