@@ -140,4 +140,24 @@ class LiquidGlassShaderContractTest {
         assertTrue(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 33, isHardwareAccelerated = true, agslAllowed = true))
         assertTrue(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = true, agslAllowed = true))
     }
+
+    @Test
+    fun voiceLiquidRippleShaderHasNoUniformShaderAndExactUniforms() {
+        val shader = LiquidGlassShaders.VOICE_LIQUID_RIPPLE_AGSL
+        assertTrue(
+            "VOICE_LIQUID_RIPPLE_AGSL must not declare uniform shader",
+            shaderUniformPattern.findAll(shader).toList().isEmpty()
+        )
+        assertEquals(VoiceLiquidRippleUniforms.ALL, extractUniforms(shader))
+    }
+
+    @Test
+    fun voiceLiquidRippleDisablesAgslOnSoftwareCanvas() {
+        assertFalse(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 33, isHardwareAccelerated = false, agslAllowed = true))
+        assertFalse(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = false, agslAllowed = true))
+        assertFalse(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 32, isHardwareAccelerated = true, agslAllowed = true))
+        assertFalse(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = true, agslAllowed = false))
+        assertTrue(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 33, isHardwareAccelerated = true, agslAllowed = true))
+        assertTrue(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = true, agslAllowed = true))
+    }
 }

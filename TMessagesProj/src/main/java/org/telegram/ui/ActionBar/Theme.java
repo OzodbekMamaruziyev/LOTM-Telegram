@@ -8938,6 +8938,8 @@ public class Theme {
             ((StatusDrawable) drawable).setColor(color);
         } else if (drawable instanceof MsgClockDrawable) {
             ((MsgClockDrawable) drawable).setColor(color);
+        } else if (drawable instanceof org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) {
+            ((org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) drawable).setColor(color);
         } else if (drawable instanceof ShapeDrawable) {
             ((ShapeDrawable) drawable).getPaint().setColor(color);
         } else if (drawable instanceof ScamDrawable) {

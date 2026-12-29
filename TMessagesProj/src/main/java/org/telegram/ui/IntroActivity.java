@@ -258,7 +258,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         lotmEmblemView = new ImageView(context);
         lotmEmblemView.setImageResource(R.drawable.lotm_intro_emblem);
         lotmEmblemView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        frameLayout2.addView(lotmEmblemView, LayoutHelper.createFrame(162, 162, Gravity.CENTER));
+        frameLayout2.addView(lotmEmblemView, LayoutHelper.createFrame(184, 184, Gravity.CENTER));
         ValueAnimator breathAnim = ValueAnimator.ofFloat(0.96f, 1.04f);
         breathAnim.setDuration(2600);
         breathAnim.setRepeatMode(ValueAnimator.REVERSE);

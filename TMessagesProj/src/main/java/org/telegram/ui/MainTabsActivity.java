@@ -503,20 +503,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
                 @Override
                 public void onTabLongPressed(int position, int tabId) {
-                    final View anchor = tabs != null && tabId >= 0 && tabId < tabs.length && tabs[tabId] != null
-                        ? tabs[tabId]
-                        : (liquidGlassComposeView != null ? liquidGlassComposeView : tabsViewWrapper);
-                    if (tabId == INDEX_CHATS) {
-                        openFoldersSelector(anchor);
-                    } else if (tabId == INDEX_NEWS) {
-                        openNewsSettings(anchor);
-                    } else if (tabId == INDEX_CONTACTS) {
-                        openContactsSelector(anchor);
-                    } else if (tabId == INDEX_CALLS) {
-                        openCallsSelector(anchor);
-                    } else if (tabId == INDEX_PROFILE) {
-                        openAccountSelector(anchor);
-                    }
+                    // Intentionally left empty so holding on the Liquid Glass dock never pops up legacy menus.
                 }
             },
             this::drawLiquidGlassBackdrop

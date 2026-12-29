@@ -140,6 +140,23 @@ object ProgressiveBlurUniforms {
     )
 }
 
+object VoiceLiquidRippleUniforms {
+    const val SIZE = "uSize"
+    const val CENTER = "uCenter"
+    const val DPR = "uDpr"
+    const val TIME = "uTime"
+    const val AMPLITUDE = "uAmplitude"
+    const val ENERGY = "uEnergy"
+    const val BASE_RADIUS = "uBaseRadius"
+    const val ACCENT_COLOR = "uAccentColor"
+    const val IS_DARK = "uIsDark"
+    const val ALPHA = "uAlpha"
+
+    val ALL: List<String> = listOf(
+        SIZE, CENTER, DPR, TIME, AMPLITUDE, ENERGY, BASE_RADIUS, ACCENT_COLOR, IS_DARK, ALPHA
+    )
+}
+
 object LiquidGlassShaders {
 
     /**
@@ -717,6 +734,78 @@ object LiquidGlassShaders {
         }
     """
 
+    /**
+     * 5. VOICE_LIQUID_RIPPLE_AGSL — Standalone (zero `uniform shader`) water-glass acoustic ripple
+     * shader for the voice recording orb. Safe for `Paint.shader` on API 33+ hardware canvases.
+     */
+    const val VOICE_LIQUID_RIPPLE_AGSL: String = """
+        uniform float2 uSize;
+        uniform float2 uCenter;
+        uniform float uDpr;
+        uniform float uTime;
+        uniform float uAmplitude;
+        uniform float uEnergy;
+        uniform float uBaseRadius;
+        uniform float4 uAccentColor;
+        uniform float uIsDark;
+        uniform float uAlpha;
+
+        half4 main(float2 fragCoord) {
+            float dpr = max(uDpr, 1.0);
+            float2 rel = fragCoord - uCenter;
+            float dist = length(rel);
+            float maxDist = max(uBaseRadius * 2.55, 8.0);
+            if (dist > maxDist || uAlpha <= 0.001) {
+                return half4(0.0);
+            }
+
+            float angle = atan(rel.y, rel.x);
+            float amp = clamp(uAmplitude, 0.0, 1.0);
+            float energy = clamp(uEnergy, 0.0, 1.0);
+
+            // 4-mode organic harmonic water distortion driven by voice amplitude & tone energy
+            float h1 = sin(angle * 2.0 + uTime * 3.1) * (0.045 + 0.14 * energy);
+            float h2 = cos(angle * 3.0 - uTime * 4.4) * (0.032 + 0.11 * amp);
+            float h3 = sin(angle * 5.0 + uTime * 6.2) * (0.020 + 0.08 * energy);
+            float h4 = cos(angle * 7.0 - uTime * 5.3) * (0.014 + 0.05 * amp * energy);
+            float harmonic = (h1 + h2 + h3 + h4) * uBaseRadius * (0.35 + 0.65 * amp);
+
+            float dNorm = (dist - harmonic) / max(uBaseRadius, 1.0);
+            // Only draw outside the inner orb core
+            float outerMask = smoothstep(0.72, 1.02, dist / max(uBaseRadius, 1.0));
+            float env = outerMask * (1.0 - smoothstep(1.45, 2.52, dist / max(uBaseRadius, 1.0)));
+
+            // Travelling concentric water-glass wave rings
+            float waveSpeed = 4.6 + 3.2 * energy;
+            float waveFreq = 11.5 + 3.5 * energy;
+            float phase = dNorm * waveFreq - uTime * waveSpeed;
+            float wPrimary = sin(phase);
+            float wSecondary = sin(dNorm * (waveFreq * 1.48) - uTime * (waveSpeed * 1.24) + 1.3);
+            float crest = pow(max(wPrimary * 0.62 + wSecondary * 0.38, 0.0), 3.0);
+
+            // Analytical radial caustic normal & specular light
+            float2 dir = dist > 0.001 ? rel / dist : float2(0.0, -1.0);
+            float2 lightDir = normalize(float2(-0.35, -0.94));
+            float spec = pow(max(dot(dir, lightDir), 0.0), 2.5) * 0.72 + pow(max(dot(dir, -lightDir), 0.0), 3.2) * 0.38;
+
+            // Chromatic R/G/B wave-crest dispersion (prism water-glass shimmer)
+            float disp = (0.28 + 0.55 * energy) * 0.45;
+            float cR = pow(max(sin(phase + disp), 0.0), 3.2);
+            float cG = crest;
+            float cB = pow(max(sin(phase - disp), 0.0), 3.2);
+
+            float bodyGlow = (0.14 + 0.34 * amp + 0.22 * energy) * exp(-max(dNorm - 0.95, 0.0) * 1.85);
+            float3 prism = float3(cR, cG, cB) * (0.45 + 0.65 * amp + 0.45 * energy);
+            float3 waterTint = mix(uAccentColor.rgb, float3(0.72, 0.92, 1.0), 0.42);
+            float3 causticColor = waterTint * bodyGlow + prism * (0.48 + 0.65 * spec) * (uIsDark > 0.5 ? 1.05 : 0.88);
+            float rimSpark = crest * spec * (0.35 + 0.55 * amp + 0.40 * energy);
+            float3 outRgb = clamp(causticColor + float3(rimSpark), 0.0, 1.0);
+
+            float outA = clamp((bodyGlow * 0.62 + crest * (0.34 + 0.38 * amp + 0.25 * energy)) * env * uAlpha, 0.0, 0.88);
+            return half4(outRgb * outA, outA);
+        }
+    """
+
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun createLightweightGlassEffect(
         widthPx: Float,
@@ -726,7 +815,8 @@ object LiquidGlassShaders {
         dpr: Float,
         cornerRadiusPx: Float,
         style: LiquidGlassStyle,
-        cornerRadii: FloatArray = floatArrayOf(0f, 0f, 0f, 0f)
+        cornerRadii: FloatArray = floatArrayOf(0f, 0f, 0f, 0f),
+        blurRadiusPx: Float = 0f
     ): RenderEffect? = runCatching {
         val shader = RuntimeShader(LIGHTWEIGHT_GLASS_AGSL)
         val angleRad = Math.toRadians(style.lightAngleDeg.toDouble())
@@ -760,7 +850,17 @@ object LiquidGlassShaders {
             style.glassColor.blue,
             style.glassColor.alpha
         )
-        RenderEffect.createRuntimeShaderEffect(shader, LightweightGlassUniforms.TEXTURE)
+        val shaderEffect = RenderEffect.createRuntimeShaderEffect(shader, LightweightGlassUniforms.TEXTURE)
+        if (blurRadiusPx > 0.5f) {
+            val blurEffect = RenderEffect.createBlurEffect(
+                blurRadiusPx,
+                blurRadiusPx,
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            RenderEffect.createChainEffect(shaderEffect, blurEffect)
+        } else {
+            shaderEffect
+        }
     }.getOrNull()
 
     /**

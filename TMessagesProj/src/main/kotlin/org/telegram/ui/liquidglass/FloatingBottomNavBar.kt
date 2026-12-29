@@ -232,22 +232,12 @@ fun FloatingBottomNavBar(
                     down.consume()
                     isPressed = true
                     var dragged = false
-                    var longPressTriggered = false
                     val initialTab = ((down.position.x - trackPaddingPx) / tabWidthPx)
                         .toInt()
                         .coerceIn(0, tabs.lastIndex)
                     lastHapticTabIndex = initialTab
 
-                    val longPressJob = scope.launch {
-                        delay(viewConfig.longPressTimeoutMillis)
-                        if (isPressed && !dragged) {
-                            longPressTriggered = true
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onTabLongPressed(initialTab)
-                        }
-                    }
-
-                    var pointerId = down.id
+                    val pointerId = down.id
                     var totalDx = 0f
                     var lastX = down.position.x
                     while (true) {
@@ -264,7 +254,6 @@ fun FloatingBottomNavBar(
                         if (!dragged && totalDx > viewConfig.touchSlop) {
                             dragged = true
                             isDragging = true
-                            longPressJob.cancel()
                         }
 
                         if (dragged) {
@@ -284,7 +273,6 @@ fun FloatingBottomNavBar(
                         }
                     }
 
-                    longPressJob.cancel()
                     val finalTab = if (dragged) {
                         ((lastX - trackPaddingPx) / tabWidthPx).toInt().coerceIn(0, tabs.lastIndex)
                     } else {
@@ -294,23 +282,21 @@ fun FloatingBottomNavBar(
                     isDragging = false
                     isPressed = false
 
-                    if (!longPressTriggered) {
-                        val targetOffset = finalTab * tabWidthPx
-                        if (finalTab != safeSelectedIndex) {
-                            isTapTraveling = true
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onTabSelected(finalTab)
-                            jellyPhysics.animateToTab(scope, targetOffset)
-                            scope.launch {
-                                delay(360L)
-                                isTapTraveling = false
-                            }
-                        } else if (!dragged) {
-                            onTabSelected(finalTab)
-                            jellyPhysics.animateToTab(scope, targetOffset)
-                        } else {
-                            jellyPhysics.animateToTab(scope, targetOffset)
+                    val targetOffset = finalTab * tabWidthPx
+                    if (finalTab != safeSelectedIndex) {
+                        isTapTraveling = true
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onTabSelected(finalTab)
+                        jellyPhysics.animateToTab(scope, targetOffset)
+                        scope.launch {
+                            delay(360L)
+                            isTapTraveling = false
                         }
+                    } else if (!dragged) {
+                        onTabSelected(finalTab)
+                        jellyPhysics.animateToTab(scope, targetOffset)
+                    } else {
+                        jellyPhysics.animateToTab(scope, targetOffset)
                     }
                 }
             },
@@ -377,7 +363,13 @@ fun FloatingBottomNavBar(
                 bottom = basePillBottom
             )
             val restingRadius = restingRect.height * 0.5f
-            val restingPillOpacity = (1f - lift / LiquidGlassDefaults.RestingPillFadeThreshold).coerceIn(0f, 1f)
+            val restingPillOpacity = (1f - lift / LiquidGlassDefaults.RestingPillFadeThreshold).coerceIn(0f, 1f) * 0.42f
+
+            val activeLensRect = if (lift > 0.005f) lensRect else restingRect
+            val activeLensRadius = activeLensRect.height * 0.5f
+            val activeLensPath = Path().apply {
+                addRoundRect(RoundRect(activeLensRect, CornerRadius(activeLensRadius, activeLensRadius)))
+            }
 
             val intSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1))
 
@@ -413,7 +405,8 @@ fun FloatingBottomNavBar(
                     originY = dockRect.top,
                     dpr = recordDensity.density,
                     cornerRadiusPx = dockRadius,
-                    style = style
+                    style = style,
+                    blurRadiusPx = 9f * recordDensity.density
                 )
                 if (glassEffect != null) {
                     hasDockGlassLayer = runCatching {
@@ -431,7 +424,7 @@ fun FloatingBottomNavBar(
 
             // Helper lambda to render Layers 1 + 1.5 + 2
             val drawBaseDockLayers: DrawScope.() -> Unit = {
-                // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL on API 33+ HW canvas, fallback below) ===
+                // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL + subtle blur on API 33+ HW canvas, fallback below) ===
                 drawDockCapsuleShadow(dockRect, dockRadius, isDark)
                 if (hasDockGlassLayer) {
                     runCatching {
@@ -459,7 +452,7 @@ fun FloatingBottomNavBar(
                     style = Stroke(width = 0.85.dp.toPx())
                 )
 
-                // === LAYER 1.5: Resting selection pill (0 lens GPU cost at rest) ===
+                // === LAYER 1.5: Soft resting depth pill under active Liquid Glass lens ===
                 if (restingPillOpacity > 0.005f) {
                     drawRestingSelectionPill(
                         rect = restingRect,
@@ -470,12 +463,8 @@ fun FloatingBottomNavBar(
                 }
 
                 // === LAYER 2: Dual-layer icons (2A unselected outside lens, 2B selected inside lens ×1.16) ===
-                val activeClipPath = if (lift > 0.01f) lensPath else Path().apply {
-                    addRoundRect(RoundRect(restingRect, CornerRadius(restingRadius, restingRadius)))
-                }
-
-                // Layer 2A: Unselected outline icons & labels clipped outside lensPath (ClipOp.Difference)
-                clipPath(activeClipPath, clipOp = ClipOp.Difference) {
+                // Layer 2A: Unselected outline icons & labels clipped outside activeLensPath (ClipOp.Difference)
+                clipPath(activeLensPath, clipOp = ClipOp.Difference) {
                     drawDockTabs(
                         tabs = tabs,
                         painters = unselectedPainters,
@@ -493,9 +482,9 @@ fun FloatingBottomNavBar(
                     )
                 }
 
-                // Layer 2B: Selected filled/accent icons & labels clipped inside lensPath, magnified up to 1.16×
+                // Layer 2B: Selected filled/accent icons & labels clipped inside activeLensPath, magnified up to 1.16×
                 val selectedIconScale = 1f + (LiquidGlassDefaults.SelectedIconMaxScale - 1f) * lift
-                clipPath(activeClipPath) {
+                clipPath(activeLensPath) {
                     drawDockTabs(
                         tabs = tabs,
                         painters = selectedPainters,
@@ -514,8 +503,14 @@ fun FloatingBottomNavBar(
                 }
             }
 
-            // Record Layers 1 + 1.5 + 2 into dockCompositeLayer ONLY when lift > 0.01f on a HW canvas
-            if (lift > 0.01f && isHwCanvas) {
+            // Always render active Liquid Glass lens (softer at rest, lifted & magnified during touch/drag/travel)
+            val lensVisibility = (0.76f + 0.24f * lift).coerceIn(0f, 1f)
+            val lensInteraction = (0.34f + 0.66f * lift).coerceIn(0f, 1f)
+            val restingShadowOffset = 2.5.dp.toPx()
+            val outerShadowStrength = 0.48f + 0.52f * lift
+            val innerShadowStrength = 0.45f + 0.55f * lift
+
+            if (isHwCanvas) {
                 val compositeRecorded = runCatching {
                     dockCompositeLayer.record(
                         density = recordDensity,
@@ -530,21 +525,21 @@ fun FloatingBottomNavBar(
 
                     // === LAYER 4 (Outer shadow part — strictly outside lens using EVEN_ODD) ===
                     drawLensOuterShadow(
-                        lensRect = lensRect,
-                        lensRadius = lensRadius,
-                        offsetYPx = outerShadowOffsetYPx * lift,
+                        lensRect = activeLensRect,
+                        lensRadius = activeLensRadius,
+                        offsetYPx = restingShadowOffset + (outerShadowOffsetYPx - restingShadowOffset) * lift,
                         blurPx = outerShadowBlurPx,
-                        lift = lift,
+                        lift = outerShadowStrength,
                         isDark = isDark,
                         canvasWidth = w,
                         canvasHeight = h
                     )
 
-                    // === LAYER 3: Lifted crystal-clear refractive lens ABOVE icons ===
+                    // === LAYER 3: Crystal-clear refractive lens ABOVE icons (active at rest & lifted) ===
                     drawLiquidGlassLiftedLensOverlay(
-                        lensRect = lensRect,
-                        lensRadius = lensRadius,
-                        lensPath = lensPath,
+                        lensRect = activeLensRect,
+                        lensRadius = activeLensRadius,
+                        lensPath = activeLensPath,
                         backdropLayer = if (hasLiveBackdrop) backdropLayer else null,
                         dockCompositeLayer = dockCompositeLayer,
                         lensBackdropLayer = lensBackdropLayer,
@@ -553,7 +548,8 @@ fun FloatingBottomNavBar(
                         dpr = recordDensity.density,
                         style = style,
                         isDark = isDark,
-                        lift = lift,
+                        lift = lensVisibility,
+                        interactionIntensity = lensInteraction,
                         dockRect = dockRect,
                         recordDensity = recordDensity,
                         recordLayoutDirection = recordLayoutDirection
@@ -561,18 +557,53 @@ fun FloatingBottomNavBar(
 
                     // === LAYER 4 (Upper inner shadow — deflated inward by 1.25dp) ===
                     drawLensInnerShadow(
-                        lensRect = lensRect,
-                        lensRadius = lensRadius,
+                        lensRect = activeLensRect,
+                        lensRadius = activeLensRadius,
                         insetPx = innerShadowInsetPx,
-                        lift = lift,
+                        lift = innerShadowStrength,
                         isDark = isDark
                     )
                 } else {
                     drawBaseDockLayers()
+                    drawLiquidGlassLiftedLensOverlay(
+                        lensRect = activeLensRect,
+                        lensRadius = activeLensRadius,
+                        lensPath = activeLensPath,
+                        backdropLayer = null,
+                        dockCompositeLayer = dockCompositeLayer,
+                        lensBackdropLayer = lensBackdropLayer,
+                        lensCompositeLayer = lensCompositeLayer,
+                        intSize = intSize,
+                        dpr = recordDensity.density,
+                        style = style,
+                        isDark = isDark,
+                        lift = lensVisibility,
+                        interactionIntensity = lensInteraction,
+                        dockRect = dockRect,
+                        recordDensity = recordDensity,
+                        recordLayoutDirection = recordLayoutDirection
+                    )
                 }
             } else {
-                // At rest: render directly with ZERO lens shader / composite layer GPU cost
                 drawBaseDockLayers()
+                drawLiquidGlassLiftedLensOverlay(
+                    lensRect = activeLensRect,
+                    lensRadius = activeLensRadius,
+                    lensPath = activeLensPath,
+                    backdropLayer = null,
+                    dockCompositeLayer = dockCompositeLayer,
+                    lensBackdropLayer = lensBackdropLayer,
+                    lensCompositeLayer = lensCompositeLayer,
+                    intSize = intSize,
+                    dpr = recordDensity.density,
+                    style = style,
+                    isDark = isDark,
+                    lift = lensVisibility,
+                    interactionIntensity = lensInteraction,
+                    dockRect = dockRect,
+                    recordDensity = recordDensity,
+                    recordLayoutDirection = recordLayoutDirection
+                )
             }
         }
     }
@@ -804,6 +835,7 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
     style: LiquidGlassStyle,
     isDark: Boolean,
     lift: Float,
+    interactionIntensity: Float = lift,
     dockRect: Rect,
     recordDensity: Density,
     recordLayoutDirection: LayoutDirection
@@ -823,7 +855,7 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
             saturation = style.saturation,
             chromaticAberration = style.chromaticAberration * 1.15f,
             glowIntensity = if (isDark) 0.65f else 0.42f,
-            interactionIntensity = lift,
+            interactionIntensity = interactionIntensity,
             hasBackground = true,
             ambientRim = if (isDark) 0.92f else 0.78f,
             baseAlphaMultiplier = 1.0f,
@@ -852,7 +884,7 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
             saturation = style.saturation,
             chromaticAberration = style.chromaticAberration * 1.25f,
             glowIntensity = if (isDark) 0.70f else 0.48f,
-            interactionIntensity = lift,
+            interactionIntensity = interactionIntensity,
             hasBackground = true,
             ambientRim = if (isDark) 1.0f else 0.84f,
             baseAlphaMultiplier = 1.0f,

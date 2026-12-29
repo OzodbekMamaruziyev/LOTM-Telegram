@@ -579,6 +579,12 @@ public class CheckBoxBase {
                     }
                 }
                 canvas.restoreToCount(restoreCount);
+                if (roundProgress > 0.25f) {
+                    AndroidUtilities.rectTmp.set(cx - rad, cy - rad, cx + rad, cy + rad);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas, AndroidUtilities.rectTmp, customRadius > 0 ? lerp(rad, customRadius, customRadiusFactor) : rad, false, roundProgress * 0.72f, false
+                    );
+                }
             }
 
             if (forbidden) {

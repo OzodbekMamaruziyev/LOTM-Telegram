@@ -407,6 +407,7 @@ public class Switch extends View implements Theme.Colorable {
         int alpha;
         int color;
 
+        int glassTrackColor = 0;
         for (int a = 0; a < 2; a++) {
             if (a == 1 && overrideColorProgress == 0) {
                 continue;
@@ -451,8 +452,12 @@ public class Switch extends View implements Theme.Colorable {
             paint2.setColor(color);
 
             rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            if (a == 0) {
+                glassTrackColor = color;
+            } else {
+                canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
+                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            }
 
             if (a == 0 && rippleDrawable != null) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
@@ -497,9 +502,26 @@ public class Switch extends View implements Theme.Colorable {
             green = (int) (g1 + (g2 - g1) * colorProgress);
             blue = (int) (b1 + (b2 - b1) * colorProgress);
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
-            paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
+            int thumbCol = ((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff);
+            paint.setColor(thumbCol);
 
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            if (a == 0) {
+                rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawLiquidGlassSwitch(
+                    canvasToDraw,
+                    rectF,
+                    tx,
+                    ty,
+                    AndroidUtilities.dpf2(8.5f),
+                    glassTrackColor,
+                    thumbCol,
+                    progress,
+                    isPressed() || drawRipple,
+                    AndroidUtilities.density
+                );
+            } else {
+                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            }
 
             if (a == 0) {
                 if (iconDrawable != null) {

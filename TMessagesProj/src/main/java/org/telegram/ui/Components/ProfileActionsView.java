@@ -305,6 +305,9 @@ public class ProfileActionsView extends View {
             );
             if (glassFactory != null) {
                 drawGlass(canvas, AndroidUtilities.rectTmp, r, action.getAlpha() * alphaFraction1);
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                    canvas, AndroidUtilities.rectTmp, r, !isButtonColorLight(), action.getAlpha() * alphaFraction1, action.getScale() < 0.99f
+                );
                 continue;
             }
             int wasAlpha = paint.getAlpha();
@@ -321,6 +324,9 @@ public class ProfileActionsView extends View {
                 canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, shaderPaint);
                 shaderPaint.setAlpha(wasAlpha2);
             }
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                canvas, AndroidUtilities.rectTmp, r, !isButtonColorLight(), action.getAlpha() * alphaFraction1, action.getScale() < 0.99f
+            );
             paint.setAlpha(wasAlpha);
         }
         hideUnusedGlass();
