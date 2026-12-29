@@ -294,6 +294,7 @@ public class ApplicationLoader extends Application {
         applicationLoaderInstance = this;
         try {
             applicationContext = getApplicationContext();
+            BuildVars.loadCustomApiCredentials(applicationContext);
         } catch (Throwable ignore) {
 
         }

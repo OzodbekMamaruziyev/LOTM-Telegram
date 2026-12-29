@@ -56,6 +56,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
     private boolean neutral;
     private boolean customBackgroundColor;
     private int backgroundColor;
+    private org.telegram.ui.liquidglass.LiquidGlassButtonDrawable liquidGlassDrawable;
 
     public ButtonWithCounterView(Context context, Theme.ResourcesProvider resourcesProvider) {
         this(context, true, resourcesProvider);
@@ -117,7 +118,11 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         addView(rippleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         if (filled) {
-            ThemeBind.fillBackground(this, Theme.createRoundRectDrawable(dp(8), backgroundColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)), ThemeBind.of(Theme.key_featuredStickers_addButton), resourcesProvider);
+            liquidGlassDrawable = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(
+                backgroundColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider),
+                dp(radiusDp)
+            );
+            setBackground(liquidGlassDrawable);
         }
 
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -167,12 +172,13 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
     }
 
     private void setFilledBackground() {
-        final Drawable drawable = Theme.createRoundRectDrawable(dp(radiusDp), backgroundColor);
-        if (customBackgroundColor) {
-            setBackground(drawable);
+        if (liquidGlassDrawable == null) {
+            liquidGlassDrawable = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(backgroundColor, dp(radiusDp));
         } else {
-            ThemeBind.fillBackground(this, drawable, ThemeBind.of(neutral ? Theme.key_buttonNeutral : Theme.key_featuredStickers_addButton), resourcesProvider);
+            liquidGlassDrawable.setColor(backgroundColor);
+            liquidGlassDrawable.setCornerRadius(dp(radiusDp));
         }
+        setBackground(liquidGlassDrawable);
     }
 
     private boolean customTextColor;
@@ -188,7 +194,8 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
     public void setColor(int color) {
         if (filled) {
             customBackgroundColor = true;
-            setBackground(Theme.createRoundRectDrawable(dp(radiusDp), backgroundColor = color));
+            backgroundColor = color;
+            setFilledBackground();
         } else {
             customTextColor = true;
             text.setTextColor(color);
@@ -207,6 +214,9 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
     public void updateColors() {
         if (!customBackgroundColor) {
             backgroundColor = Theme.getColor(neutral ? Theme.key_buttonNeutral : Theme.key_featuredStickers_addButton, resourcesProvider);
+        }
+        if (filled) {
+            setFilledBackground();
         }
         if (!customTextColor) {
             final int key = textColorKey >= 0 ? textColorKey : filled ? (neutral ? Theme.key_buttonNeutralText : Theme.key_featuredStickers_buttonText) : Theme.key_featuredStickers_addButton;

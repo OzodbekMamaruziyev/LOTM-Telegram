@@ -120,4 +120,14 @@ class LiquidGlassShaderContractTest {
         val rightDrag = LiquidGlassJellyMath.applyRubberBand(800f, 0f, 300f, 100f)
         assertTrue(rightDrag > 300f && rightDrag <= 314.001f)
     }
+
+    @Test
+    fun buttonDrawableUsesStandaloneShaderWithoutUniformShader() {
+        val buttonAgsl = LiquidGlassShaders.LIGHTWEIGHT_GLASS_STANDALONE_AGSL
+        assertTrue(
+            "LiquidGlassButtonDrawable shader must not declare uniform shader",
+            shaderUniformPattern.findAll(buttonAgsl).toList().isEmpty()
+        )
+        assertEquals(LightweightGlassUniforms.STANDALONE, extractUniforms(buttonAgsl))
+    }
 }

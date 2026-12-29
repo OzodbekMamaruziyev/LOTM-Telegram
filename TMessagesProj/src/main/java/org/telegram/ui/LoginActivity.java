@@ -2540,6 +2540,24 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 });
             }
 
+            if (activityMode == MODE_LOGIN) {
+                TextView apiConfigBtn = new TextView(context);
+                apiConfigBtn.setText(BuildVars.hasCustomApiCredentials(context) ? "API Sozlamalari ✓" : "API Sozlamalari (my.telegram.org)");
+                apiConfigBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+                apiConfigBtn.setTypeface(AndroidUtilities.bold());
+                apiConfigBtn.setGravity(Gravity.CENTER);
+                apiConfigBtn.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, resourceProvider));
+                apiConfigBtn.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
+                apiConfigBtn.setBackground(org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(
+                    Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton, resourceProvider), 0.16f),
+                    AndroidUtilities.dp(18)
+                ));
+                ScaleStateListAnimator.apply(apiConfigBtn, .02f, 1.15f);
+                apiConfigBtn.setOnClickListener(v -> showLotmApiCredentialsDialog(context));
+                addView(apiConfigBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 16, 12, 16, 4));
+                bottomMargin = Math.max(0, bottomMargin - 48);
+            }
+
             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {
                 Space bottomSpacer = new Space(context);
                 bottomSpacer.setMinimumHeight(AndroidUtilities.dp(bottomMargin));
@@ -3288,6 +3306,73 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 }
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin | ConnectionsManager.RequestFlagTryDifferentDc | ConnectionsManager.RequestFlagEnableUnauthorized);
             needShowProgress(reqId);
+        }
+
+        private void showLotmApiCredentialsDialog(Context context) {
+            if (getParentActivity() == null) return;
+            LinearLayout container = new LinearLayout(context);
+            container.setOrientation(LinearLayout.VERTICAL);
+            container.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), AndroidUtilities.dp(8));
+
+            TextView hint = new TextView(context);
+            hint.setText("Maxsus APK’da telefon raqam bilan kirish uchun https://my.telegram.org/apps saytidan bepul API_ID va API_HASH olib kiriting.\n(Custom builds require your own API_ID & API_HASH from my.telegram.org/apps.)");
+            hint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            hint.setTextColor(Theme.getColor(Theme.key_dialogTextGray3, resourceProvider));
+            container.addView(hint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+            android.widget.EditText apiIdInput = new android.widget.EditText(context);
+            apiIdInput.setHint("APP_ID (masalan: 12345678)");
+            apiIdInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            apiIdInput.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
+            apiIdInput.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint, resourceProvider));
+            if (BuildVars.hasCustomApiCredentials(context)) {
+                apiIdInput.setText(String.valueOf(BuildVars.APP_ID));
+            }
+            container.addView(apiIdInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+
+            android.widget.EditText apiHashInput = new android.widget.EditText(context);
+            apiHashInput.setHint("APP_HASH (32 belgili hex)");
+            apiHashInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            apiHashInput.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourceProvider));
+            apiHashInput.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint, resourceProvider));
+            if (BuildVars.hasCustomApiCredentials(context)) {
+                apiHashInput.setText(BuildVars.APP_HASH);
+            }
+            container.addView(apiHashInput, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
+
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourceProvider);
+            builder.setTitle("LOTM — API Sozlamalari");
+            builder.setView(container);
+            builder.setPositiveButton("Saqlash / Save", (dialog, which) -> {
+                String idStr = apiIdInput.getText().toString().trim();
+                String hashStr = apiHashInput.getText().toString().trim();
+                int parsedId = 0;
+                try {
+                    parsedId = Integer.parseInt(idStr);
+                } catch (NumberFormatException ignored) {}
+                if (parsedId <= 0 || hashStr.length() < 16) {
+                    android.widget.Toast.makeText(context, "To‘g‘ri API_ID va API_HASH kiriting!", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                BuildVars.saveCustomApiCredentials(context, parsedId, hashStr);
+                try {
+                    ConnectionsManager.getInstance(currentAccount).cleanup(false);
+                } catch (Throwable ignored) {}
+                android.content.Intent restartIntent = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+                if (restartIntent != null) {
+                    restartIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    context.startActivity(restartIntent);
+                    Runtime.getRuntime().exit(0);
+                }
+            });
+            if (BuildVars.hasStoredCustomApiCredentials(context)) {
+                builder.setNeutralButton("Tozalash", (dialog, which) -> {
+                    BuildVars.clearCustomApiCredentials(context);
+                    android.widget.Toast.makeText(context, "Default API qaytarildi. Ilovani qayta oching.", android.widget.Toast.LENGTH_SHORT).show();
+                });
+            }
+            builder.setNegativeButton(getString(R.string.Cancel), null);
+            showDialog(builder.create());
         }
 
         private boolean numberFilled;

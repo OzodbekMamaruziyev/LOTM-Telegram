@@ -181,6 +181,13 @@ android {
             }
         }
 
+        def lotmAppIdRaw = getProps("LOTM_APP_ID")?.toString()?.trim()
+        def lotmAppHashRaw = getProps("LOTM_APP_HASH")?.toString()?.trim()
+        def lotmAppId = (lotmAppIdRaw && lotmAppIdRaw.isInteger() && lotmAppIdRaw.toInteger() > 0) ? lotmAppIdRaw : "4"
+        def lotmAppHash = (lotmAppHashRaw && lotmAppHashRaw.length() >= 16) ? lotmAppHashRaw : "014b35b6184100b085b0d0572f9b5103"
+        buildConfigField "int", "LOTM_APP_ID", lotmAppId
+        buildConfigField "String", "LOTM_APP_HASH", "\"" + lotmAppHash + "\""
+
         externalNativeBuild {
             cmake {
                 version '3.22.1'
