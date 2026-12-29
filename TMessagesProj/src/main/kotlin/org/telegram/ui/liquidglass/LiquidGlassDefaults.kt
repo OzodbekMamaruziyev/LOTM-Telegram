@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -133,8 +134,12 @@ fun LiquidGlassPanel(
                     }
                 )
                 onDrawBehind {
-                    if (standaloneBrush != null) {
-                        drawRect(brush = standaloneBrush)
+                    if (standaloneBrush != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                        runCatching {
+                            drawRect(brush = standaloneBrush)
+                        }.onFailure {
+                            drawRect(brush = fallbackBrush)
+                        }
                     } else {
                         drawRect(brush = fallbackBrush)
                     }
@@ -183,7 +188,15 @@ fun LiquidGlassOpticalSurface(
                 colors = if (isDark) listOf(Color(0x38283444), Color(0x22141B24)) else listOf(Color(0xAAFFFFFF), Color(0x72E4E9F2))
             )
             onDrawBehind {
-                drawRect(brush = brush ?: fallback)
+                if (brush != null && drawContext.canvas.nativeCanvas.isHardwareAccelerated) {
+                    runCatching {
+                        drawRect(brush = brush)
+                    }.onFailure {
+                        drawRect(brush = fallback)
+                    }
+                } else {
+                    drawRect(brush = fallback)
+                }
             }
         },
         content = content

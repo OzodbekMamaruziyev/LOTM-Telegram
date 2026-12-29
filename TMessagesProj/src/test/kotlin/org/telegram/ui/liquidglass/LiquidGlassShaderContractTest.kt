@@ -130,4 +130,14 @@ class LiquidGlassShaderContractTest {
         )
         assertEquals(LightweightGlassUniforms.STANDALONE, extractUniforms(buttonAgsl))
     }
+
+    @Test
+    fun buttonDrawableDisablesAgslOnSoftwareCanvas() {
+        assertFalse(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 33, isHardwareAccelerated = false, agslAllowed = true))
+        assertFalse(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = false, agslAllowed = true))
+        assertFalse(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 32, isHardwareAccelerated = true, agslAllowed = true))
+        assertFalse(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = true, agslAllowed = false))
+        assertTrue(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 33, isHardwareAccelerated = true, agslAllowed = true))
+        assertTrue(LiquidGlassButtonDrawable.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = true, agslAllowed = true))
+    }
 }

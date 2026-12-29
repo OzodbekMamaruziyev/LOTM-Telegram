@@ -65,11 +65,20 @@ class LiquidGlassButtonDrawable private constructor(
                 paddingRect = Rect()
             )
         }
+
+        internal fun shouldUseAgsl(
+            sdkInt: Int,
+            isHardwareAccelerated: Boolean,
+            agslAllowed: Boolean
+        ): Boolean = sdkInt >= Build.VERSION_CODES.TIRAMISU && isHardwareAccelerated && agslAllowed
     }
 
     private val cornerRadii: FloatArray = radii?.copyOf() ?: FloatArray(8)
     private val contentRect = RectF()
     private val clipPath = Path()
+    private val rimRect = RectF()
+    private val rimPath = Path()
+    private val insetRadii = FloatArray(8)
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -78,8 +87,11 @@ class LiquidGlassButtonDrawable private constructor(
 
     private var isPressedState = false
     private var alphaOverride = 255
+    private var agslAllowed = true
     private var cachedWidth = -1f
     private var cachedHeight = -1f
+    private var cachedLeft = Float.NaN
+    private var cachedTop = Float.NaN
     private var cachedColor = 0
     private var cachedPressed = false
     private var cachedAgslShader: Shader? = null
@@ -148,16 +160,36 @@ class LiquidGlassButtonDrawable private constructor(
     private fun invalidateShaderCache() {
         cachedWidth = -1f
         cachedHeight = -1f
+        cachedLeft = Float.NaN
+        cachedTop = Float.NaN
     }
 
-    private fun ensureShaders(rect: RectF, dpr: Float) {
+    private fun ensureShaders(rect: RectF, dpr: Float, hardwareAccelerated: Boolean) {
         val w = rect.width()
         val h = rect.height()
-        if (w == cachedWidth && h == cachedHeight && baseColor == cachedColor && isPressedState == cachedPressed) {
+        val canUseAgsl = shouldUseAgsl(Build.VERSION.SDK_INT, hardwareAccelerated, agslAllowed) && w >= 2f && h >= 2f
+        if (w == cachedWidth &&
+            h == cachedHeight &&
+            rect.left == cachedLeft &&
+            rect.top == cachedTop &&
+            baseColor == cachedColor &&
+            isPressedState == cachedPressed &&
+            (!canUseAgsl || cachedAgslShader != null)
+        ) {
             return
         }
+        val geometryOrStyleChanged =
+            w != cachedWidth ||
+                h != cachedHeight ||
+                rect.left != cachedLeft ||
+                rect.top != cachedTop ||
+                baseColor != cachedColor ||
+                isPressedState != cachedPressed
+
         cachedWidth = w
         cachedHeight = h
+        cachedLeft = rect.left
+        cachedTop = rect.top
         cachedColor = baseColor
         cachedPressed = isPressedState
 
@@ -171,49 +203,51 @@ class LiquidGlassButtonDrawable private constructor(
             (baseAlpha * if (isPressedState) 1.15f else 1f).coerceIn(0.18f, 0.88f)
         }
 
-        val brightenedBase = ColorUtils.blendARGB(baseColor, Color.WHITE, if (isPressedState) 0.16f else 0.08f)
-        val darkenedBase = ColorUtils.blendARGB(baseColor, Color.BLACK, if (isDarkSurface) 0.22f else 0.08f)
-        val topStop = ColorUtils.setAlphaComponent(brightenedBase, ((glassAlpha + 0.10f).coerceAtMost(0.95f) * 255).toInt())
-        val midStop = ColorUtils.setAlphaComponent(baseColor, (glassAlpha * 255).toInt())
-        val bottomStop = ColorUtils.setAlphaComponent(darkenedBase, ((glassAlpha + 0.05f).coerceAtMost(0.92f) * 255).toInt())
+        if (geometryOrStyleChanged || cachedFallbackGradient == null) {
+            val brightenedBase = ColorUtils.blendARGB(baseColor, Color.WHITE, if (isPressedState) 0.16f else 0.08f)
+            val darkenedBase = ColorUtils.blendARGB(baseColor, Color.BLACK, if (isDarkSurface) 0.22f else 0.08f)
+            val topStop = ColorUtils.setAlphaComponent(brightenedBase, ((glassAlpha + 0.10f).coerceAtMost(0.95f) * 255).toInt())
+            val midStop = ColorUtils.setAlphaComponent(baseColor, (glassAlpha * 255).toInt())
+            val bottomStop = ColorUtils.setAlphaComponent(darkenedBase, ((glassAlpha + 0.05f).coerceAtMost(0.92f) * 255).toInt())
 
-        cachedFallbackGradient = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(topStop, midStop, bottomStop),
-            floatArrayOf(0f, 0.48f, 1f),
-            Shader.TileMode.CLAMP
-        )
+            cachedFallbackGradient = LinearGradient(
+                rect.left, rect.top, rect.left, rect.bottom,
+                intArrayOf(topStop, midStop, bottomStop),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
 
-        cachedSheenGradient = LinearGradient(
-            rect.left, rect.top, rect.left, rect.top + h * 0.56f,
-            intArrayOf(
-                Color.argb(if (isPressedState) 120 else 86, 255, 255, 255),
-                Color.argb(14, 255, 255, 255),
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(0f, 0.46f, 1f),
-            Shader.TileMode.CLAMP
-        )
+            cachedSheenGradient = LinearGradient(
+                rect.left, rect.top, rect.left, rect.top + h * 0.56f,
+                intArrayOf(
+                    Color.argb(if (isPressedState) 120 else 86, 255, 255, 255),
+                    Color.argb(14, 255, 255, 255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.46f, 1f),
+                Shader.TileMode.CLAMP
+            )
 
-        cachedRimGradient = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(
-                Color.argb(if (isPressedState) 235 else 198, 255, 255, 255),
-                Color.argb(if (isDarkSurface) 52 else 78, 255, 255, 255),
-                Color.argb(if (isPressedState) 150 else 118, 255, 255, 255)
-            ),
-            floatArrayOf(0f, 0.52f, 1f),
-            Shader.TileMode.CLAMP
-        )
+            cachedRimGradient = LinearGradient(
+                rect.left, rect.top, rect.left, rect.bottom,
+                intArrayOf(
+                    Color.argb(if (isPressedState) 235 else 198, 255, 255, 255),
+                    Color.argb(if (isDarkSurface) 52 else 78, 255, 255, 255),
+                    Color.argb(if (isPressedState) 150 else 118, 255, 255, 255)
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
 
-        cachedAgslShader = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && w >= 2f && h >= 2f) {
+        if (canUseAgsl) {
             val rTL = if (isCircle) minOf(w, h) * 0.5f else cornerRadii[0]
             val rTR = if (isCircle) minOf(w, h) * 0.5f else cornerRadii[2]
             val rBR = if (isCircle) minOf(w, h) * 0.5f else cornerRadii[4]
             val rBL = if (isCircle) minOf(w, h) * 0.5f else cornerRadii[6]
             val uniformR = (rTL + rTR + rBR + rBL) * 0.25f
 
-            runCatching {
+            cachedAgslShader = runCatching {
                 val rs = RuntimeShader(LiquidGlassShaders.LIGHTWEIGHT_GLASS_STANDALONE_AGSL)
                 rs.setFloatUniform(LightweightGlassUniforms.SIZE, w.coerceAtLeast(1f), h.coerceAtLeast(1f))
                 rs.setFloatUniform(LightweightGlassUniforms.ORIGIN, rect.left, rect.top)
@@ -237,8 +271,8 @@ class LiquidGlassButtonDrawable private constructor(
                 )
                 rs
             }.getOrNull()
-        } else {
-            null
+        } else if (geometryOrStyleChanged && hardwareAccelerated) {
+            cachedAgslShader = null
         }
     }
 
@@ -256,7 +290,8 @@ class LiquidGlassButtonDrawable private constructor(
 
         // Infer approximate pixel density safely without requiring Context
         val dpr = (canvas.density / 160f).takeIf { it >= 0.75f } ?: 2.75f
-        ensureShaders(contentRect, dpr)
+        val hw = canvas.isHardwareAccelerated
+        ensureShaders(contentRect, dpr, hw)
 
         clipPath.reset()
         if (isCircle) {
@@ -266,10 +301,23 @@ class LiquidGlassButtonDrawable private constructor(
             clipPath.addRoundRect(contentRect, cornerRadii, Path.Direction.CW)
         }
 
-        // Base optical fill (AGSL on API 33+, multi-stop glass gradient below)
+        // Base optical fill (AGSL ONLY on API 33+ hardware-accelerated Canvas, multi-stop glass gradient otherwise)
         fillPaint.alpha = alphaOverride
-        fillPaint.shader = cachedAgslShader ?: cachedFallbackGradient
-        canvas.drawPath(clipPath, fillPaint)
+        val useAgsl = shouldUseAgsl(Build.VERSION.SDK_INT, hw, agslAllowed) && cachedAgslShader != null
+        if (useAgsl) {
+            fillPaint.shader = cachedAgslShader
+            try {
+                canvas.drawPath(clipPath, fillPaint)
+            } catch (_: Throwable) {
+                agslAllowed = false
+                cachedAgslShader = null
+                fillPaint.shader = cachedFallbackGradient
+                canvas.drawPath(clipPath, fillPaint)
+            }
+        } else {
+            fillPaint.shader = cachedFallbackGradient
+            canvas.drawPath(clipPath, fillPaint)
+        }
 
         // Subtle luminous top bevel sheen
         if (cachedSheenGradient != null) {
@@ -287,7 +335,7 @@ class LiquidGlassButtonDrawable private constructor(
         rimPaint.strokeWidth = strokeW
         rimPaint.shader = cachedRimGradient
         rimPaint.alpha = alphaOverride
-        val rimRect = RectF(
+        rimRect.set(
             contentRect.left + halfStroke,
             contentRect.top + halfStroke,
             contentRect.right - halfStroke,
@@ -297,8 +345,10 @@ class LiquidGlassButtonDrawable private constructor(
             val r = minOf(rimRect.width(), rimRect.height()) * 0.5f
             canvas.drawRoundRect(rimRect, r, r, rimPaint)
         } else {
-            val insetRadii = FloatArray(8) { (cornerRadii[it] - halfStroke).coerceAtLeast(0f) }
-            val rimPath = Path()
+            for (i in cornerRadii.indices) {
+                insetRadii[i] = (cornerRadii[i] - halfStroke).coerceAtLeast(0f)
+            }
+            rimPath.reset()
             rimPath.addRoundRect(rimRect, insetRadii, Path.Direction.CW)
             canvas.drawPath(rimPath, rimPaint)
         }

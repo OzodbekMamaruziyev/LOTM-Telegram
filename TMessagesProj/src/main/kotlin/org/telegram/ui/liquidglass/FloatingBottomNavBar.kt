@@ -377,7 +377,8 @@ fun FloatingBottomNavBar(
             val intSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1))
 
             // Record live backdrop content behind the dock into backdropLayer
-            val hasLiveBackdrop = backdropDrawCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+            val isHwCanvas = drawContext.canvas.nativeCanvas.isHardwareAccelerated
+            val hasLiveBackdrop = isHwCanvas && backdropDrawCallback != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
             if (hasLiveBackdrop) {
                 backdropLayer.record(size = intSize) {
                     backdropDrawCallback?.invoke(
@@ -392,9 +393,9 @@ fun FloatingBottomNavBar(
 
             // Helper lambda to render Layers 1 + 1.5 + 2
             val drawBaseDockLayers: DrawScope.() -> Unit = {
-                // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL on API 33+, fallback below) ===
+                // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL on API 33+ HW canvas, fallback below) ===
                 drawDockCapsuleShadow(dockRect, dockRadius, isDark)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveBackdrop) {
+                if (isHwCanvas && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveBackdrop) {
                     val glassEffect = LiquidGlassShaders.createLightweightGlassEffect(
                         widthPx = dockRect.width,
                         heightPx = dockRect.height,
@@ -405,12 +406,16 @@ fun FloatingBottomNavBar(
                         style = style
                     )
                     if (glassEffect != null) {
-                        dockGlassLayer.renderEffect = glassEffect.asComposeRenderEffect()
-                        dockGlassLayer.record(size = intSize) {
-                            drawLayer(backdropLayer)
-                        }
-                        clipPath(dockPath) {
-                            drawLayer(dockGlassLayer)
+                        runCatching {
+                            dockGlassLayer.renderEffect = glassEffect.asComposeRenderEffect()
+                            dockGlassLayer.record(size = intSize) {
+                                drawLayer(backdropLayer)
+                            }
+                            clipPath(dockPath) {
+                                drawLayer(dockGlassLayer)
+                            }
+                        }.onFailure {
+                            drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
                         }
                     } else {
                         drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
@@ -488,8 +493,8 @@ fun FloatingBottomNavBar(
                 }
             }
 
-            // Record Layers 1 + 1.5 + 2 into dockCompositeLayer ONLY when lift > 0.01f
-            if (lift > 0.01f) {
+            // Record Layers 1 + 1.5 + 2 into dockCompositeLayer ONLY when lift > 0.01f on a HW canvas
+            if (lift > 0.01f && isHwCanvas) {
                 dockCompositeLayer.record(size = intSize) {
                     drawBaseDockLayers()
                 }
@@ -768,7 +773,7 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
     lift: Float,
     dockRect: Rect
 ) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (drawContext.canvas.nativeCanvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val bgEffect = LiquidGlassShaders.createInteractiveIndicatorEffect(
             lensWidthPx = lensRect.width,
             lensHeightPx = lensRect.height,
@@ -828,26 +833,30 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
         )
 
         if (bgEffect != null && fgEffect != null) {
-            clipPath(lensPath) {
-                // First pass: live backdrop (handles ±8dp vertical overhang outside the dock)
-                if (backdropLayer != null) {
-                    lensBackdropLayer.renderEffect = bgEffect.asComposeRenderEffect()
-                    lensBackdropLayer.record(size = intSize) {
-                        drawLayer(backdropLayer)
+            val drawn = runCatching {
+                clipPath(lensPath) {
+                    // First pass: live backdrop (handles ±8dp vertical overhang outside the dock)
+                    if (backdropLayer != null) {
+                        lensBackdropLayer.renderEffect = bgEffect.asComposeRenderEffect()
+                        lensBackdropLayer.record(size = intSize) {
+                            drawLayer(backdropLayer)
+                        }
+                        drawLayer(lensBackdropLayer)
                     }
-                    drawLayer(lensBackdropLayer)
-                }
 
-                // Second pass: 1:1 dock composite layer refracted through the same lens geometry
-                clipPath(Path().apply { addRoundRect(RoundRect(dockRect, CornerRadius(dockRect.height * 0.5f))) }) {
-                    lensCompositeLayer.renderEffect = fgEffect.asComposeRenderEffect()
-                    lensCompositeLayer.record(size = intSize) {
-                        drawLayer(dockCompositeLayer)
+                    // Second pass: 1:1 dock composite layer refracted through the same lens geometry
+                    clipPath(Path().apply { addRoundRect(RoundRect(dockRect, CornerRadius(dockRect.height * 0.5f))) }) {
+                        lensCompositeLayer.renderEffect = fgEffect.asComposeRenderEffect()
+                        lensCompositeLayer.record(size = intSize) {
+                            drawLayer(dockCompositeLayer)
+                        }
+                        drawLayer(lensCompositeLayer)
                     }
-                    drawLayer(lensCompositeLayer)
                 }
+            }.isSuccess
+            if (drawn) {
+                return
             }
-            return
         }
     }
 

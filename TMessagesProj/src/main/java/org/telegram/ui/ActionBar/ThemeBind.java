@@ -810,6 +810,9 @@ public final class ThemeBind {
             final android.graphics.drawable.RippleDrawable r = (android.graphics.drawable.RippleDrawable) d;
             d = r.getNumberOfLayers() > 0 && r.getId(0) != android.R.id.mask ? r.getDrawable(0) : null;
         }
+        if (d instanceof org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) {
+            return ((org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) d).getColor();
+        }
         if (d instanceof android.graphics.drawable.ShapeDrawable) {
             return ((android.graphics.drawable.ShapeDrawable) d).getPaint().getColor();
         }
@@ -828,7 +831,10 @@ public final class ThemeBind {
             final android.graphics.drawable.RippleDrawable r = (android.graphics.drawable.RippleDrawable) d;
             d = r.getNumberOfLayers() > 0 && r.getId(0) != android.R.id.mask ? r.getDrawable(0) : null;
         }
-        if (d instanceof android.graphics.drawable.ShapeDrawable) {
+        if (d instanceof org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) {
+            ((org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) d).setColor(color);
+            drawable.invalidateSelf();
+        } else if (d instanceof android.graphics.drawable.ShapeDrawable) {
             ((android.graphics.drawable.ShapeDrawable) d).getPaint().setColor(color);
             drawable.invalidateSelf();
         } else if (d instanceof ColorDrawable) {

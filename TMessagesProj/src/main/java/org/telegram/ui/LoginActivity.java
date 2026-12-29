@@ -1854,6 +1854,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             resendCodeFromSafetyNet(params, res, reason);
                         });
                 } else {
+                    if (TextUtils.isEmpty(BuildVars.SAFETYNET_KEY) || res.type.nonce == null) {
+                        resendCodeFromSafetyNet(params, res, "SAFETYNET_DISABLED");
+                        return;
+                    }
                     SafetyNet.getClient(ApplicationLoader.applicationContext).attest(res.type.nonce, BuildVars.SAFETYNET_KEY)
                     .addOnSuccessListener(attestationResponse -> {
                         String jws = attestationResponse.getJwsResult();
@@ -9112,7 +9116,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     Canvas canvas = new Canvas(bitmap);
                     canvas.scale(1.0f / scaleFactor, 1.0f / scaleFactor);
                     canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-                    fragmentView.draw(canvas);
+                    try {
+                        fragmentView.draw(canvas);
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
                     Utilities.stackBlurBitmap(bitmap, Math.max(8, Math.max(w, h) / 150));
                     blurredView.setBackground(new BitmapDrawable(getContext().getResources(), bitmap));
                     blurredView.setAlpha(0.0f);
