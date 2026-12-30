@@ -1821,6 +1821,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (y1 > dp(60) && !capturing
                         && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
                         && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()) {
+                    final float expandT = Utilities.clamp01((y1 - dp(96)) / dp(140));
                     canvas.save();
                     canvas.clipRect(0, 0, getMeasuredWidth(), y1);
                     final float fogCx = avatarContainer != null
@@ -1829,18 +1830,34 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     final float fogCy = avatarContainer != null
                             ? (avatarContainer.getY() + avatarContainer.getMeasuredHeight() * 0.5f)
                             : y1 * 0.46f;
+                    final float haloR = avatarContainer != null
+                            ? Math.max(dp(44), Math.min(dp(94), avatarContainer.getMeasuredWidth() * avatarContainer.getScaleX() * 0.5f + dp(18)))
+                            : dp(72);
                     org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
                             canvas,
                             getMeasuredWidth(),
                             y1,
                             AndroidUtilities.density,
                             Theme.isCurrentThemeDark(),
-                            0.72f * (1f - mediaHeaderAnimationProgress),
-                            true,
+                            0.76f * (1f - mediaHeaderAnimationProgress) * (0.35f + 0.65f * expandT),
+                            expandT > 0.25f,
                             fogCx,
                             fogCy,
-                            dp(72)
+                            haloR
                     );
+                    if (expandT > 0.05f) {
+                        final int bgCol = Theme.getColor(Theme.key_windowBackgroundGray);
+                        final float mistH = Math.min(dp(28), y1 * 0.28f);
+                        backgroundPaint.setShader(new android.graphics.LinearGradient(
+                                0, y1 - mistH, 0, y1,
+                                new int[]{ColorUtils.setAlphaComponent(bgCol, 0), ColorUtils.setAlphaComponent(bgCol, (int) (140 * expandT * (1f - mediaHeaderAnimationProgress)))},
+                                null,
+                                Shader.TileMode.CLAMP
+                        ));
+                        backgroundPaint.setAlpha(255);
+                        canvas.drawRect(0, y1 - mistH, getMeasuredWidth(), y1, backgroundPaint);
+                        backgroundPaint.setShader(null);
+                    }
                     canvas.restore();
                     if (isAttachedToWindow()) {
                         removeCallbacks(grayFogInvalidateRunnable);

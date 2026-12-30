@@ -486,4 +486,68 @@ class LiquidGlassShaderContractTest {
             LiquidGlassPreferences.resetToDefaults()
         }
     }
+
+    @Test
+    fun jellyAnimatorSettlementAndBounds() {
+        // Exact 1.0f settlement at progress == 1.0f and > 1.0f
+        assertEquals(1f, LiquidGlassJellyAnimator.computePopupJellyScaleX(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computePopupJellyScaleY(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computePopupJellyScaleX(1.25f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computePopupJellyScaleY(1.25f), 0f)
+
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleX(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleY(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleX(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleY(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleX(1.3f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleY(1.3f), 0f)
+
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenEnterScaleX(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenEnterScaleY(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenEnterScaleX(1.5f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenEnterScaleY(1.5f), 0f)
+
+        // Anti-phase asymmetric squash-and-stretch and safe bounds across progress
+        var sawPopupAsymmetry = false
+        var sawSheetAntiPhase = false
+        var sawScreenAsymmetry = false
+        for (step in 1 until 20) {
+            val p = step / 20f
+            val px = LiquidGlassJellyAnimator.computePopupJellyScaleX(p)
+            val py = LiquidGlassJellyAnimator.computePopupJellyScaleY(p)
+            assertTrue("Popup scaleX out of bounds at $p: $px", px in 0.80f..1.10f)
+            assertTrue("Popup scaleY out of bounds at $p: $py", py in 0.80f..1.10f)
+            if (kotlin.math.abs(px - py) > 0.01f) sawPopupAsymmetry = true
+
+            val sx = LiquidGlassJellyAnimator.computeSheetJellyScaleX(p)
+            val sy = LiquidGlassJellyAnimator.computeSheetJellyScaleY(p)
+            assertTrue("Sheet scaleX out of bounds at $p: $sx", sx in 0.92f..1.08f)
+            assertTrue("Sheet scaleY out of bounds at $p: $sy", sy in 0.92f..1.08f)
+            if ((sx - 1f) * (sy - 1f) < -1e-6f) sawSheetAntiPhase = true
+
+            val ex = LiquidGlassJellyAnimator.computeScreenEnterScaleX(p)
+            val ey = LiquidGlassJellyAnimator.computeScreenEnterScaleY(p)
+            assertTrue("Screen enter scaleX out of bounds at $p: $ex", ex in 0.94f..1.03f)
+            assertTrue("Screen enter scaleY out of bounds at $p: $ey", ey in 0.94f..1.03f)
+            if (kotlin.math.abs(ex - ey) > 0.005f) sawScreenAsymmetry = true
+        }
+        assertTrue("Expected asymmetric popup jelly scaleX != scaleY", sawPopupAsymmetry)
+        assertTrue("Expected anti-phase sheet jelly wobble", sawSheetAntiPhase)
+        assertTrue("Expected asymmetric screen-enter jelly scaleX != scaleY", sawScreenAsymmetry)
+    }
+
+    @Test
+    fun jellyPressAsymmetricSquashAndRest() {
+        assertEquals(1f, LiquidGlassJellyAnimator.computePressJellyScaleX(0f, 1f, 0.08f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computePressJellyScaleY(0f, 1f, 0.08f), 0f)
+
+        val pressedX = LiquidGlassJellyAnimator.computePressJellyScaleX(1f, 1f, 0.08f)
+        val pressedY = LiquidGlassJellyAnimator.computePressJellyScaleY(1f, 1f, 0.08f)
+        assertTrue("Expected pressedX in (0.78, 1.0), got $pressedX", pressedX in 0.78f..0.999f)
+        assertTrue("Expected pressedY compressed more deeply than pressedX: x=$pressedX, y=$pressedY", pressedY < pressedX && pressedY >= 0.76f)
+
+        val reboundX = LiquidGlassJellyAnimator.computePressJellyScaleX(-0.35f, 1f, 0.08f)
+        val reboundY = LiquidGlassJellyAnimator.computePressJellyScaleY(-0.35f, 1f, 0.08f)
+        assertTrue("Expected rebound stretch > 1.0: x=$reboundX, y=$reboundY", reboundX > 1f && reboundY > reboundX && reboundY <= 1.16f)
+    }
 }

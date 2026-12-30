@@ -176,6 +176,51 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         int themeMargin = 4;
         frameContainerView = new FrameLayout(context) {
+            private final Runnable introFogTick = () -> {
+                if (isAttachedToWindow()) {
+                    invalidate();
+                }
+            };
+
+            {
+                setWillNotDraw(false);
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()) {
+                    final float fogCx = frameLayout2 != null
+                            ? (frameLayout2.getX() + frameLayout2.getMeasuredWidth() * 0.5f)
+                            : getMeasuredWidth() * 0.5f;
+                    final float fogCy = frameLayout2 != null
+                            ? (frameLayout2.getY() + frameLayout2.getMeasuredHeight() * 0.5f)
+                            : getMeasuredHeight() * 0.34f;
+                    org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
+                            canvas,
+                            getMeasuredWidth(),
+                            getMeasuredHeight() * 0.78f,
+                            AndroidUtilities.density,
+                            Theme.isCurrentThemeDark(),
+                            1.0f,
+                            true,
+                            fogCx,
+                            fogCy,
+                            dp(124)
+                    );
+                    if (isAttachedToWindow()) {
+                        removeCallbacks(introFogTick);
+                        postDelayed(introFogTick, 33L);
+                    }
+                }
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                super.onDetachedFromWindow();
+                removeCallbacks(introFogTick);
+            }
 
             @Override
             protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
@@ -249,34 +294,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             themeIconView.setContentDescription(LocaleController.getString(toDark ? R.string.AccDescrSwitchToDayTheme : R.string.AccDescrSwitchToNightTheme));
         });
 
-        frameLayout2 = new FrameLayout(context) {
-            {
-                setWillNotDraw(false);
-            }
-
-            @Override
-            protected void onDraw(Canvas canvas) {
-                super.onDraw(canvas);
-                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
-                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()) {
-                    org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
-                            canvas,
-                            getWidth(),
-                            getHeight(),
-                            AndroidUtilities.density,
-                            Theme.isCurrentThemeDark(),
-                            1.0f,
-                            true,
-                            getWidth() * 0.5f,
-                            getHeight() * 0.5f,
-                            dp(104)
-                    );
-                    if (isAttachedToWindow()) {
-                        postInvalidateOnAnimation();
-                    }
-                }
-            }
-        };
+        frameLayout2 = new FrameLayout(context);
         frameContainerView.addView(frameLayout2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 78, 0, 0));
 
         TextureView textureView = new TextureView(context);
@@ -298,6 +316,26 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             }
         });
         breathAnim.start();
+        lotmEmblemView.setOnClickListener(v -> {
+            breathAnim.pause();
+            v.animate().cancel();
+            v.animate()
+                    .scaleX(1.12f)
+                    .scaleY(0.90f)
+                    .setDuration(110L)
+                    .withEndAction(() -> v.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(380L)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f))
+                            .withEndAction(() -> {
+                                if (v.isAttachedToWindow()) {
+                                    breathAnim.resume();
+                                }
+                            })
+                            .start())
+                    .start();
+        });
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
@@ -427,7 +465,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 }
             }
         };
-        ScaleStateListAnimator.apply(startMessagingButton, .02f, 1.2f);
+        ScaleStateListAnimator.apply(startMessagingButton, .055f, 2.0f);
         startMessagingButton.setText(LocaleController.getString(R.string.StartMessaging));
         startMessagingButton.setGravity(Gravity.CENTER);
         startMessagingButton.setTypeface(AndroidUtilities.bold());

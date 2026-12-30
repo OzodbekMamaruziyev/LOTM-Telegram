@@ -1918,8 +1918,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         AndroidUtilities.cancelRunOnUIThread(exitTimeout);
         cancelWindowAnimation();
         if (!fromExit) {
-            containerView.setScaleX(WINDOW_ANIMATION_SCALE);
-            containerView.setScaleY(WINDOW_ANIMATION_SCALE);
+            if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                containerView.setScaleX(0.80f);
+                containerView.setScaleY(0.88f);
+            } else {
+                containerView.setScaleX(WINDOW_ANIMATION_SCALE);
+                containerView.setScaleY(WINDOW_ANIMATION_SCALE);
+            }
             windowContentView.setAlpha(0f);
         }
         windowAnimator = createWindowAnimator(1f, 1f);
@@ -1977,21 +1982,40 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     }
 
     private AnimatorSet createWindowAnimator(float scale, float alpha) {
-        // decelerate_quint and decelerate_cubic of the system's animations
-        final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
+        final boolean isJellyEnter = scale == 1f && alpha == 1f
+                && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
         final Interpolator alphaInterpolator = new DecelerateInterpolator(1.5f);
         final ArrayList<Animator> animators = new ArrayList<>();
         final ObjectAnimator scaleX = ObjectAnimator.ofFloat(containerView, View.SCALE_X, containerView.getScaleX(), scale);
         final ObjectAnimator scaleY = ObjectAnimator.ofFloat(containerView, View.SCALE_Y, containerView.getScaleY(), scale);
-        scaleX.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
-        scaleY.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+        final ObjectAnimator alphaAnimator = ObjectAnimator.ofFloat(windowContentView, View.ALPHA, windowContentView.getAlpha(), alpha);
+        if (isJellyEnter) {
+            scaleX.setDuration(310).setInterpolator(new OvershootInterpolator(1.65f));
+            scaleY.setDuration(360).setInterpolator(new OvershootInterpolator(1.35f));
+            alphaAnimator.setDuration(180).setInterpolator(alphaInterpolator);
+        } else {
+            // decelerate_quint and decelerate_cubic of the system's animations
+            final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
+            scaleX.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+            scaleY.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+            alphaAnimator.setDuration(WINDOW_ANIMATION_ALPHA_DURATION).setInterpolator(alphaInterpolator);
+        }
         animators.add(scaleX);
         animators.add(scaleY);
-        final ObjectAnimator alphaAnimator = ObjectAnimator.ofFloat(windowContentView, View.ALPHA, windowContentView.getAlpha(), alpha);
-        alphaAnimator.setDuration(WINDOW_ANIMATION_ALPHA_DURATION).setInterpolator(alphaInterpolator);
         animators.add(alphaAnimator);
         final AnimatorSet set = new AnimatorSet();
         set.playTogether(animators);
+        if (isJellyEnter) {
+            set.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (containerView != null) {
+                        containerView.setScaleX(scale);
+                        containerView.setScaleY(scale);
+                    }
+                }
+            });
+        }
         return set;
     }
 

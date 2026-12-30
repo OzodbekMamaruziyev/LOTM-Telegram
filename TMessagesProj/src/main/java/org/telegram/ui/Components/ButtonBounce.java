@@ -85,8 +85,13 @@ public class ButtonBounce {
                 animator.setDuration((long) (60 * durationPressMultiplier));
                 animator.setStartDelay(0);
             } else {
-                animator.setInterpolator(new OvershootInterpolator(overshoot));
-                animator.setDuration((long) (350 * durationReleaseMultiplier));
+                if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                    animator.setInterpolator(new OvershootInterpolator(overshoot * 1.15f));
+                    animator.setDuration((long) (380 * durationReleaseMultiplier));
+                } else {
+                    animator.setInterpolator(new OvershootInterpolator(overshoot));
+                    animator.setDuration((long) (350 * durationReleaseMultiplier));
+                }
                 animator.setStartDelay(releaseDelay);
             }
             animator.start();
@@ -123,6 +128,20 @@ public class ButtonBounce {
 
     public float getScale(float diff) {
         return ((1f - diff) + diff * (1f - pressedT)) * bounceScale;
+    }
+
+    public float getJellyScaleX(float diff) {
+        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            return org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computePressJellyScaleX(pressedT, bounceScale, diff);
+        }
+        return getScale(diff);
+    }
+
+    public float getJellyScaleY(float diff) {
+        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            return org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computePressJellyScaleY(pressedT, bounceScale, diff);
+        }
+        return getScale(diff);
     }
 
     public boolean isPressed() {

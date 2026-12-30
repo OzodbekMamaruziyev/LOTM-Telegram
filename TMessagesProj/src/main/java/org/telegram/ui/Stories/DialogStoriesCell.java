@@ -16,10 +16,12 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.text.Layout;
@@ -677,6 +679,16 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         return storiesController.hasUnreadStories(dialogId) || (storiesController.hasSelfStories() && storiesController.getDialogListStories().size() <= 3);
     }
 
+    private final RectF storyGlassIslandRect = new RectF();
+    private final Path storyGlassClipPath = new Path();
+    private final ArrayList<StoryCell> metaballSortedCells = new ArrayList<>();
+    private final Comparator<StoryCell> metaballXComparator = (o1, o2) -> Float.compare(o1.getX(), o2.getX());
+    private final Runnable storyFogInvalidateRunnable = () -> {
+        if (isAttachedToWindow() && collapsedProgress < 0.65f) {
+            invalidate();
+        }
+    };
+
     Comparator<StoryCell> comparator = (o1, o2) -> o2.position - o1.position;
 
     @Override
@@ -953,6 +965,92 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             subtitleOverlayContainer.setTranslationY(bottomY - barOffset + dp(15 + FAKE_TOP_PADDING + 4.333f + 8));
         }
 
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                && currentState != COLLAPSED_STATE
+                && collapsedProgress < 0.68f
+                && recyclerListView.getChildCount() > 0) {
+            final float islandAlpha = Utilities.clamp01(1f - Math.max(0f, collapsedProgress) / 0.65f) * recyclerListView.getAlpha();
+            if (islandAlpha > 0.02f) {
+                final float islandTop = Math.max(0f, bottomY + dp(2));
+                final float islandBottom = Math.min(getMeasuredHeight() - dp(2), bottomY + dp(80));
+                if (islandBottom > islandTop + dp(12)) {
+                    final float islandR = dp(22);
+                    storyGlassIslandRect.set(dp(8), islandTop, getMeasuredWidth() - dp(8), islandBottom);
+                    final boolean isDark = Theme.isCurrentThemeDark();
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassRoundRect(
+                            canvas,
+                            storyGlassIslandRect,
+                            islandR,
+                            isDark ? 0x361A2636 : 0x70FFFFFF,
+                            islandAlpha * 0.92f,
+                            false,
+                            true
+                    );
+                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled() && islandAlpha > 0.08f) {
+                        storyGlassClipPath.rewind();
+                        storyGlassClipPath.addRoundRect(storyGlassIslandRect, islandR, islandR, Path.Direction.CW);
+                        canvas.save();
+                        canvas.clipPath(storyGlassClipPath);
+                        canvas.translate(storyGlassIslandRect.left, storyGlassIslandRect.top);
+                        org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
+                                canvas,
+                                storyGlassIslandRect.width(),
+                                storyGlassIslandRect.height(),
+                                AndroidUtilities.density,
+                                isDark,
+                                0.36f * islandAlpha,
+                                false
+                        );
+                        canvas.restore();
+                        if (isAttachedToWindow()) {
+                            removeCallbacks(storyFogInvalidateRunnable);
+                            postDelayed(storyFogInvalidateRunnable, 48L);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()
+                && currentState != COLLAPSED_STATE
+                && (overscrollProgress > 0.02f || (collapsedProgress > 0.02f && collapsedProgress < 0.95f))) {
+            metaballSortedCells.clear();
+            final int childCount = Math.min(recyclerListView.getChildCount(), 8);
+            for (int i = 0; i < childCount; i++) {
+                View child = recyclerListView.getChildAt(i);
+                if (child instanceof StoryCell) {
+                    metaballSortedCells.add((StoryCell) child);
+                }
+            }
+            if (metaballSortedCells.size() >= 2) {
+                Collections.sort(metaballSortedCells, metaballXComparator);
+                final float bridgeAlpha = Math.max(overscrollProgress, (float) Math.sin(Utilities.clamp01(collapsedProgress) * Math.PI)) * 0.88f;
+                final int bridgeTint = getThemedColor(Theme.key_telegram_color);
+                final boolean isDark = Theme.isCurrentThemeDark();
+                for (int i = 1; i < metaballSortedCells.size(); i++) {
+                    StoryCell prev = metaballSortedCells.get(i - 1);
+                    StoryCell curr = metaballSortedCells.get(i);
+                    float x1 = recyclerListView.getX() + prev.getX() + prev.cx;
+                    float y1 = recyclerListView.getY() + prev.getY() + prev.cy;
+                    float x2 = recyclerListView.getX() + curr.getX() + curr.cx;
+                    float y2 = recyclerListView.getY() + curr.getY() + curr.cy;
+                    float r1 = AndroidUtilities.lerp(dp(24), dp(COLLAPSED_SIZE) * 0.5f, prev.progressToCollapsed);
+                    float r2 = AndroidUtilities.lerp(dp(24), dp(COLLAPSED_SIZE) * 0.5f, curr.progressToCollapsed);
+                    org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                            canvas,
+                            x1, y1, r1 * 0.88f,
+                            x2, y2, r2 * 0.88f,
+                            dp(34),
+                            bridgeTint,
+                            isDark,
+                            AndroidUtilities.density,
+                            bridgeAlpha
+                    );
+                }
+            }
+        }
+
         super.dispatchDraw(canvas);
         if (currentState >= 0 && currentState != COLLAPSED_STATE) {
             Collections.sort(viewsDrawInParent, comparator);
@@ -1008,6 +1106,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             globalCancelable = null;
         }
         statusDrawable.detach();
+        removeCallbacks(storyFogInvalidateRunnable);
     }
 
     @Override
@@ -1496,6 +1595,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         public RadialProgress radialProgress;
         private Drawable verifiedDrawable;
         private float bounceScale = 1f;
+        private long tapRippleStartMs = 0L;
         private boolean isUploadingState;
         private float overscrollProgress;
         private boolean selectedForOverscroll;
@@ -1707,7 +1807,9 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             }
 
             canvas.save();
-            canvas.scale(bounceScale, bounceScale, cx, cy);
+            float jx = params.buttonBounce != null ? params.buttonBounce.getJellyScaleX(0.055f) : 1f;
+            float jy = params.buttonBounce != null ? params.buttonBounce.getJellyScaleY(0.055f) : 1f;
+            canvas.scale(bounceScale * jx, bounceScale * jy, cx, cy);
             if (radialProgress == null) {
                 radialProgress = DialogStoriesCell.this.radialProgress;
             }
@@ -1821,6 +1923,25 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 }
             }
             canvas.restore();
+            if (tapRippleStartMs > 0L
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.effectiveWaterIntensity() > 0.01f) {
+                long elapsed = android.os.SystemClock.uptimeMillis() - tapRippleStartMs;
+                if (elapsed >= 0L && elapsed < 440L) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                            canvas,
+                            cx,
+                            cy,
+                            radius * 1.75f,
+                            elapsed / 440f,
+                            getThemedColor(Theme.key_telegram_color),
+                            Theme.isCurrentThemeDark(),
+                            0.82f
+                    );
+                    invalidate();
+                } else if (elapsed >= 440L) {
+                    tapRippleStartMs = 0L;
+                }
+            }
 
             if (crossfadeToDialog && progressToCollapsed2 > 0) {
                 crossfadeToAvatarImage.setImageCoords(x, y, finalSize, finalSize);
@@ -1875,6 +1996,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         @Override
         public void setPressed(boolean pressed) {
             super.setPressed(pressed);
+            if (pressed && org.telegram.ui.liquidglass.LiquidGlassPreferences.effectiveWaterIntensity() > 0.01f) {
+                tapRippleStartMs = android.os.SystemClock.uptimeMillis();
+                invalidate();
+            }
             if (pressed && params.buttonBounce == null) {
                 params.buttonBounce = new ButtonBounce(this, 1.5f, 5f);
             }

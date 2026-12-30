@@ -1945,7 +1945,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     dt = 18;
                 }
                 lastFrameTime = newTime;
-                float duration = preview && open ? 190.0f : 150.0f;
+                final boolean useScreenJelly = !preview && open && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+                float duration = preview && open ? 190.0f : (useScreenJelly ? 215.0f : 150.0f);
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
                     animationProgress = 1.0f;
@@ -1987,6 +1988,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     } else {
                         interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                     }
+                } else if (useScreenJelly) {
+                    interpolated = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(animationProgress);
                 } else {
                     interpolated = decelerateInterpolator.getInterpolation(animationProgress);
                 }
@@ -2006,6 +2009,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         Theme.moveUpDrawable.setAlpha((int) (255 * clampedInterpolated));
                         containerView.invalidate();
                         invalidate();
+                    } else if (useScreenJelly) {
+                        containerView.setPivotX(0f);
+                        containerView.setPivotY(containerView.getMeasuredHeight() * 0.5f);
+                        containerView.setTranslationX(dp(44) * (1.0f - interpolated));
+                        containerView.setScaleX(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenEnterScaleX(animationProgress));
+                        containerView.setScaleY(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenEnterScaleY(animationProgress));
                     } else {
                         containerView.setTranslationX(dp(48) * (1.0f - interpolated));
                     }

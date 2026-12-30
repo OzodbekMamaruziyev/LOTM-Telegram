@@ -1813,8 +1813,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
                     && org.telegram.ui.liquidglass.LiquidGlassPreferences.getProgressiveEdgeBlurEnabled()) {
                 final int h = getMeasuredHeight();
-                final int topBandH = Math.min(h / 4, Math.max(dp(44), getPaddingTop() + dp(16)));
-                final int botBandH = Math.min(h / 4, dp(68));
+                final int topBandH = Math.min(h / 5, Math.max(dp(36), getPaddingTop() - dp(6)));
+                final int botBandH = Math.min(h / 5, dp(78));
                 final int botStart = Math.max(topBandH, h - botBandH);
                 progressiveBlurOverlay.drawWithProgressiveEdges(
                         canvas,

@@ -134,6 +134,58 @@ public abstract class BaseCell extends ViewGroup {
         super.invalidate();
     }
 
+    private boolean jellyPressedState = false;
+
+    protected boolean allowJellyPress() {
+        return !(this instanceof ChatMessageCell);
+    }
+
+    @Override
+    public void setPressed(boolean pressed) {
+        super.setPressed(pressed);
+        if (allowJellyPress() && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            if (pressed != jellyPressedState) {
+                jellyPressedState = pressed;
+                animate().cancel();
+                if (pressed) {
+                    if (getWidth() > 0 && getHeight() > 0) {
+                        setPivotX(getWidth() * 0.5f);
+                        setPivotY(getHeight() * 0.5f);
+                    }
+                    animate()
+                            .scaleX(0.986f)
+                            .scaleY(0.968f)
+                            .setDuration(75L)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                            .start();
+                } else {
+                    animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(340L)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(1.9f))
+                            .start();
+                }
+            }
+        } else if (jellyPressedState) {
+            jellyPressedState = false;
+            animate().cancel();
+            setScaleX(1f);
+            setScaleY(1f);
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (jellyPressedState || getScaleX() != 1f || getScaleY() != 1f) {
+            jellyPressedState = false;
+            animate().cancel();
+            setScaleX(1f);
+            setScaleY(1f);
+        }
+    }
+
     public static class RippleDrawableSafe extends RippleDrawable {
         private static final long RIPPLE_DURATION_MS = 460L;
         private final boolean hasOwnWaterRipple;

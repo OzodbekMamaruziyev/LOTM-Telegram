@@ -575,6 +575,20 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                 protected void dispatchDraw(Canvas canvas) {
                     float blackoutAlpha = getBlackoutAlpha();
                     canvas.drawColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (255 * blackoutAlpha)));
+                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                            && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()
+                            && (progressToDismiss > 0.02f || progressToOpen < 0.99f)
+                            && blackoutAlpha > 0.05f) {
+                        org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
+                                canvas,
+                                getMeasuredWidth(),
+                                getMeasuredHeight(),
+                                AndroidUtilities.density,
+                                true,
+                                0.48f * blackoutAlpha,
+                                false
+                        );
+                    }
 
                     if (ATTACH_TO_FRAGMENT) {
                         boolean localFullyVisible = progressToOpen * (1f - progressToDismiss) == 1f;
@@ -629,8 +643,13 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     if ((fromX == 0 && fromY == 0) || progressToOpen == 1f) {
                         containerView.setAlpha(progressToOpen);
                         float scale = 0.75f + 0.1f * progressToOpen + 0.15f * dismissScaleProgress;
-                        containerView.setScaleX(scale);
-                        containerView.setScaleY(scale);
+                        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled() && progressToOpen < 1f) {
+                            containerView.setScaleX(scale * org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenEnterScaleX(progressToOpen));
+                            containerView.setScaleY(scale * org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenEnterScaleY(progressToOpen));
+                        } else {
+                            containerView.setScaleX(scale);
+                            containerView.setScaleY(scale);
+                        }
                         containerView.setTranslationY(swipeToDismissOffset);
                         containerView.setTranslationX(swipeToDismissHorizontalOffset);
                         super.dispatchDraw(canvas);
@@ -2462,8 +2481,13 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         });
 
         openCloseAnimator.setStartDelay(40);
-        openCloseAnimator.setDuration(250);
-        openCloseAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            openCloseAnimator.setDuration(280);
+            openCloseAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        } else {
+            openCloseAnimator.setDuration(250);
+            openCloseAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        }
         openCloseAnimator.start();
 
         if (!doOnAnimationReadyRunnables.isEmpty()) {

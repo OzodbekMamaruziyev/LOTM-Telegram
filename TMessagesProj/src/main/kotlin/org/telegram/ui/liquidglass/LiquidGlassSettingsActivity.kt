@@ -458,8 +458,8 @@ private fun LiquidGlassSettingsScreen(
                     onCheckedChange = { LiquidGlassPreferences.gyroSpecularEnabled = it }
                 )
                 AnimationToggleRow(
-                    title = "Suyuq Metaball va prujinali animatsiya",
-                    subtitle = "Ovoz qulflash, FAB, Arxiv tomchisi, Reply va reaksiya to‘lqinlari",
+                    title = "Suyuq Metaball va Jley (Jelly) fizikasi",
+                    subtitle = "Tugmalar, Story, pop-up oynalar, menyular va ekran ochilishida jley hamda suv tomchisi birlashishi",
                     checked = metaballAnimations,
                     accentColor = Color(0xFF4CC9FF),
                     isDark = isDark,
@@ -489,7 +489,7 @@ private fun LiquidGlassSettingsScreen(
                 )
                 AnimationToggleRow(
                     title = "LOTM «Gray Fog» atmosferasi",
-                    subtitle = "Kirish va profil fonida sekin suzuvchi mistik tuman zarralari",
+                    subtitle = "Kirish, profil va Story fonida sekin suzuvchi mistik tuman zarralari",
                     checked = lotmGrayFog,
                     accentColor = Color(0xFFB59CFF),
                     isDark = isDark,
@@ -804,9 +804,20 @@ private fun LiveLiquidGlassPreviewCard(
                 )
             }
 
-            LiquidGlassPaintHelper.drawGlassOrb(
-                nativeCanvas, orbCx, orbCy, orbR, accentColor.toArgb(), 1f, false
-            )
+            if (metaballEnabled && rippleProgress > 0f) {
+                val jx = LiquidGlassJellyAnimator.computeSheetJellyScaleX(rippleProgress)
+                val jy = LiquidGlassJellyAnimator.computeSheetJellyScaleY(rippleProgress)
+                nativeCanvas.save()
+                nativeCanvas.scale(1f + (jx - 1f) * 2.2f, 1f + (jy - 1f) * 2.2f, orbCx, orbCy)
+                LiquidGlassPaintHelper.drawGlassOrb(
+                    nativeCanvas, orbCx, orbCy, orbR, accentColor.toArgb(), 1f, false
+                )
+                nativeCanvas.restore()
+            } else {
+                LiquidGlassPaintHelper.drawGlassOrb(
+                    nativeCanvas, orbCx, orbCy, orbR, accentColor.toArgb(), 1f, false
+                )
+            }
 
             // Mini incoming message glass card
             val bubbleRect = android.graphics.RectF(

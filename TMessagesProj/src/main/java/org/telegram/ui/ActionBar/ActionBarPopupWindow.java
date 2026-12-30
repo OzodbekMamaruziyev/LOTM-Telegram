@@ -368,6 +368,14 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
         }
 
+        private long openWaterRippleStartMs = 0L;
+        private Path openRippleClipPath;
+
+        public void triggerOpenWaterRipple() {
+            openWaterRippleStartMs = android.os.SystemClock.uptimeMillis();
+            invalidate();
+        }
+
         @Override
         public void setBackgroundDrawable(Drawable drawable) {
             backgroundColor = Color.WHITE;
@@ -549,6 +557,37 @@ public class ActionBarPopupWindow extends PopupWindow {
                         0.72f,
                         false
                     );
+                    if (openWaterRippleStartMs > 0L
+                            && org.telegram.ui.liquidglass.LiquidGlassPreferences.effectiveWaterIntensity() > 0.01f) {
+                        long elapsed = android.os.SystemClock.uptimeMillis() - openWaterRippleStartMs;
+                        if (elapsed >= 0L && elapsed < 460L && AndroidUtilities.rectTmp.width() > 4f && AndroidUtilities.rectTmp.height() > 4f) {
+                            if (openRippleClipPath == null) {
+                                openRippleClipPath = new Path();
+                            } else {
+                                openRippleClipPath.rewind();
+                            }
+                            openRippleClipPath.addRoundRect(AndroidUtilities.rectTmp, dp(12), dp(12), Path.Direction.CW);
+                            float rx = AndroidUtilities.rectTmp.left + AndroidUtilities.rectTmp.width() * 0.78f;
+                            float ry = shownFromBottom ? AndroidUtilities.rectTmp.bottom : AndroidUtilities.rectTmp.top;
+                            float maxR = Math.max(AndroidUtilities.rectTmp.width(), AndroidUtilities.rectTmp.height()) * 0.95f;
+                            canvas.save();
+                            canvas.clipPath(openRippleClipPath);
+                            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                                canvas,
+                                rx,
+                                ry,
+                                maxR,
+                                elapsed / 460f,
+                                0xFF7FD9FF,
+                                Theme.isCurrentThemeDark(),
+                                0.78f
+                            );
+                            canvas.restore();
+                            invalidate();
+                        } else if (elapsed >= 460L) {
+                            openWaterRippleStartMs = 0L;
+                        }
+                    }
                     if (clipChildren) {
                         AndroidUtilities.rectTmp2.left += bgPaddings.left;
                         AndroidUtilities.rectTmp2.top += bgPaddings.top;
@@ -951,6 +990,12 @@ public class ActionBarPopupWindow extends PopupWindow {
             content.getSwipeBack().invalidateTransforms();
             finalScaleY = content.backScaleY;
         }
+        final boolean jellyEnabled = org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+        if (jellyEnabled) {
+            content.triggerOpenWaterRipple();
+            content.setPivotX(content.getMeasuredWidth() * 0.5f);
+            content.setPivotY(content.shownFromBottom ? content.getMeasuredHeight() : 0f);
+        }
         AnimatorSet windowAnimatorSet = new AnimatorSet();
         ValueAnimator childtranslations = ValueAnimator.ofFloat(0, 1);
         childtranslations.addUpdateListener(anm -> {
@@ -968,16 +1013,31 @@ public class ActionBarPopupWindow extends PopupWindow {
         });
         content.updateAnimation = false;
         content.clipChildren = true;
-        windowAnimatorSet.playTogether(
-                ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
-                ObjectAnimator.ofInt(content, "backAlpha", 0, 255),
-                childtranslations
-        );
-        windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+        if (jellyEnabled) {
+            ValueAnimator jellyAnim = ValueAnimator.ofFloat(0f, 1f);
+            jellyAnim.addUpdateListener(a ->
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.applyPopupOpenJelly(content, (float) a.getAnimatedValue())
+            );
+            windowAnimatorSet.playTogether(
+                    ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
+                    ObjectAnimator.ofInt(content, "backAlpha", 0, 255),
+                    childtranslations,
+                    jellyAnim
+            );
+            windowAnimatorSet.setDuration(Math.max(260, 180 + 16 * Math.min(visibleCount, 6)));
+        } else {
+            windowAnimatorSet.playTogether(
+                    ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
+                    ObjectAnimator.ofInt(content, "backAlpha", 0, 255),
+                    childtranslations
+            );
+            windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+        }
         windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
                 content.startAnimationPending = false;
+                org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(content);
                 int count = content.getItemsCount();
                 for (int a = 0; a < count; a++) {
                     View child = content.getItemAt(a);
@@ -987,6 +1047,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                     child.setTranslationY(0);
                     child.setAlpha(child.isEnabled() ? 1f : 0.5f);
                 }
+            }
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                content.startAnimationPending = false;
+                org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(content);
             }
         });
         windowAnimatorSet.start();
@@ -1038,11 +1104,30 @@ public class ActionBarPopupWindow extends PopupWindow {
                 content.getSwipeBack().invalidateTransforms();
                 finalScaleY = content.backScaleY;
             }
+            final ActionBarPopupWindowLayout finalContent = content;
+            final boolean jellyEnabled = org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+            if (jellyEnabled) {
+                finalContent.triggerOpenWaterRipple();
+                finalContent.setPivotX(finalContent.getMeasuredWidth() * 0.5f);
+                finalContent.setPivotY(finalContent.shownFromBottom ? finalContent.getMeasuredHeight() : 0f);
+            }
             windowAnimatorSet = new AnimatorSet();
-            windowAnimatorSet.playTogether(
-                    ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
-                    ObjectAnimator.ofInt(content, "backAlpha", 0, 255));
-            windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+            if (jellyEnabled) {
+                ValueAnimator jellyAnim = ValueAnimator.ofFloat(0f, 1f);
+                jellyAnim.addUpdateListener(a ->
+                        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.applyPopupOpenJelly(finalContent, (float) a.getAnimatedValue())
+                );
+                windowAnimatorSet.playTogether(
+                        ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
+                        ObjectAnimator.ofInt(content, "backAlpha", 0, 255),
+                        jellyAnim);
+                windowAnimatorSet.setDuration(Math.max(260, 180 + 16 * Math.min(visibleCount, 6)));
+            } else {
+                windowAnimatorSet.playTogether(
+                        ObjectAnimator.ofFloat(content, "backScaleY", 0.0f, finalScaleY),
+                        ObjectAnimator.ofInt(content, "backAlpha", 0, 255));
+                windowAnimatorSet.setDuration(150 + 16 * visibleCount);
+            }
             windowAnimatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -1060,6 +1145,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                             }
                         }
                     }
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(content);
                     int count = content.getItemsCount();
                     for (int a = 0; a < count; a++) {
                         View child = content.getItemAt(a);
@@ -1068,6 +1154,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                         }
                         child.setAlpha(child.isEnabled() ? 1f : 0.5f);
                     }
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    windowAnimatorSet = null;
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(finalContent);
                 }
             });
             windowAnimatorSet.start();

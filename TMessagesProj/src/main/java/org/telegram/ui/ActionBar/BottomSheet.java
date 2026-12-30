@@ -1991,12 +1991,20 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
             animators.add(navigationBarAnimation);
             appendOpenAnimator(true, animators);
+            final boolean useSheetJelly = !transitionFromRight && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+            if (useSheetJelly) {
+                ValueAnimator sheetJelly = ValueAnimator.ofFloat(0f, 1f);
+                sheetJelly.addUpdateListener(a ->
+                        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.applySheetOpenJelly(containerView, (float) a.getAnimatedValue())
+                );
+                animators.add(sheetJelly);
+            }
             currentSheetAnimation.playTogether(animators);
             if (transitionFromRight) {
                 currentSheetAnimation.setDuration(250);
                 currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
             } else {
-                currentSheetAnimation.setDuration(openDuration);
+                currentSheetAnimation.setDuration(useSheetJelly ? openDuration + 90 : openDuration);
                 currentSheetAnimation.setInterpolator(openInterpolator);
             }
             currentSheetAnimation.setStartDelay(waitingKeyboard ? 0 : 20);
@@ -2009,6 +2017,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     if (currentSheetAnimation != null && currentSheetAnimation.equals(animation)) {
                         currentSheetAnimation = null;
                         currentSheetAnimationType = 0;
+                        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(containerView);
                         onOpenAnimationEnd();
                         if (delegate != null) {
                             delegate.onOpenAnimationEnd();
@@ -2034,6 +2043,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     if (currentSheetAnimation != null && currentSheetAnimation.equals(animation)) {
                         currentSheetAnimation = null;
                         currentSheetAnimationType = 0;
+                        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(containerView);
                     }
                 }
             });

@@ -5790,8 +5790,8 @@ public class ChatActivity extends BaseFragment implements
                         && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
                         && org.telegram.ui.liquidglass.LiquidGlassPreferences.getProgressiveEdgeBlurEnabled()) {
                     final int h = getMeasuredHeight();
-                    final int topBandH = Math.min(h / 4, Math.max(dp(44), (int) chatListViewPaddingTop + dp(20)));
-                    final int botBandH = Math.min(h / 4, Math.max(dp(42), blurredViewBottomOffset + dp(18)));
+                    final int topBandH = Math.min(h / 5, Math.max(dp(36), (int) chatListViewPaddingTop));
+                    final int botBandH = Math.min(h / 5, Math.max(dp(36), blurredViewBottomOffset + dp(6)));
                     final int botStart = Math.max(topBandH, h - botBandH);
                     progressiveBlurOverlay.drawWithProgressiveEdges(
                             canvas,

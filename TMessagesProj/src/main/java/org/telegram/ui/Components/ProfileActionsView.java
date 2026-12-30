@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RadialGradient;
@@ -19,6 +20,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.Layout;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -241,6 +243,9 @@ public class ProfileActionsView extends View {
         return (w - betweenPadding * (activeCount - 1) - xpadding * 2f) / activeCount;
     }
 
+    private final Path rippleClipPath = new Path();
+    private final ArrayList<Action> activeVisibleActions = new ArrayList<>();
+
     @Override
     protected void onDraw(@NonNull Canvas canvas) {
         glassUsed = 0;
@@ -267,6 +272,7 @@ public class ProfileActionsView extends View {
 
         Action newFirstAction = null, newLastAction = null;
         int c = actions.size();
+        activeVisibleActions.clear();
         for (int i = 0; i < c; i++) {
             Action action = actions.get(i);
             if (action.isDeleted) continue;
@@ -279,6 +285,7 @@ public class ProfileActionsView extends View {
                     newFirstAction = action;
                 }
                 newLastAction = action;
+                activeVisibleActions.add(action);
             }
 
             action.updatePosition();
@@ -293,41 +300,96 @@ public class ProfileActionsView extends View {
             return;
         }
 
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()
+                && activeVisibleActions.size() >= 2) {
+            final int bridgeColor = color != 0 ? color : 0xFF7FD9FF;
+            final boolean isDark = !isButtonColorLight();
+            for (int i = 1; i < activeVisibleActions.size(); i++) {
+                Action prev = activeVisibleActions.get(i - 1);
+                Action curr = activeVisibleActions.get(i);
+                float energy = Utilities.clamp01(Math.max(
+                        Math.abs(prev.bounce.isPressedProgress()),
+                        Math.abs(curr.bounce.isPressedProgress())
+                ) * 1.35f);
+                if (energy > 0.03f) {
+                    org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                            canvas,
+                            prev.rect.right - r * 0.35f, prev.rect.centerY(), r * 0.52f,
+                            curr.rect.left + r * 0.35f, curr.rect.centerY(), r * 0.52f,
+                            betweenPadding + dp(22),
+                            bridgeColor,
+                            isDark,
+                            AndroidUtilities.density,
+                            alphaFraction1 * energy * 0.90f
+                    );
+                }
+            }
+        }
+
+        final long nowMs = SystemClock.uptimeMillis();
+        final boolean waterActive = org.telegram.ui.liquidglass.LiquidGlassPreferences.effectiveWaterIntensity() > 0.01f;
         for (int i = 0; i < c; i++) {
             Action action = actions.get(i);
             if (action.isDeleted) {
                 continue;
             }
+            final float sx = action.getScaleX();
+            final float sy = action.getScaleY();
+            final boolean pressedVisual = action.getScale() < 0.99f || sx < 0.99f || sy < 0.99f;
             AndroidUtilities.rectTmp.set(action.rect);
             AndroidUtilities.rectTmp.inset(
-                action.rect.width() / 2.0f * (1.0f - action.getScale()),
-                action.rect.height() / 2.0f * (1.0f - action.getScale())
+                action.rect.width() / 2.0f * (1.0f - sx),
+                action.rect.height() / 2.0f * (1.0f - sy)
             );
             if (glassFactory != null) {
                 drawGlass(canvas, AndroidUtilities.rectTmp, r, action.getAlpha() * alphaFraction1);
                 org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
-                    canvas, AndroidUtilities.rectTmp, r, !isButtonColorLight(), action.getAlpha() * alphaFraction1, action.getScale() < 0.99f
+                    canvas, AndroidUtilities.rectTmp, r, !isButtonColorLight(), action.getAlpha() * alphaFraction1, pressedVisual
                 );
-                continue;
-            }
-            int wasAlpha = paint.getAlpha();
-            int newAlpha = (int) (action.getAlpha() * alphaFraction1 * wasAlpha);
-            paint.setAlpha((int) (newAlpha * (radialGradient != null ? 0.1f : 1f)));
-            paint.setShadowLayer(0, 0, 0, 0);
+            } else {
+                int wasAlpha = paint.getAlpha();
+                int newAlpha = (int) (action.getAlpha() * alphaFraction1 * wasAlpha);
+                paint.setAlpha((int) (newAlpha * (radialGradient != null ? 0.1f : 1f)));
+                paint.setShadowLayer(0, 0, 0, 0);
 
-            canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
-            if (radialGradient != null) {
-                int wasAlpha2 = shaderPaint.getAlpha();
-                shaderPaint.setAlpha((int) (action.getAlpha() * alphaFraction1 * wasAlpha2));
-                matrix.setTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
-                radialGradient.setLocalMatrix(matrix);
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, shaderPaint);
-                shaderPaint.setAlpha(wasAlpha2);
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
+                if (radialGradient != null) {
+                    int wasAlpha2 = shaderPaint.getAlpha();
+                    shaderPaint.setAlpha((int) (action.getAlpha() * alphaFraction1 * wasAlpha2));
+                    matrix.setTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
+                    radialGradient.setLocalMatrix(matrix);
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, shaderPaint);
+                    shaderPaint.setAlpha(wasAlpha2);
+                }
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                    canvas, AndroidUtilities.rectTmp, r, !isButtonColorLight(), action.getAlpha() * alphaFraction1, pressedVisual
+                );
+                paint.setAlpha(wasAlpha);
             }
-            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
-                canvas, AndroidUtilities.rectTmp, r, !isButtonColorLight(), action.getAlpha() * alphaFraction1, action.getScale() < 0.99f
-            );
-            paint.setAlpha(wasAlpha);
+            if (action.rippleStartMs > 0L && waterActive) {
+                long elapsed = nowMs - action.rippleStartMs;
+                if (elapsed >= 0L && elapsed < 460L && AndroidUtilities.rectTmp.width() > 4f && AndroidUtilities.rectTmp.height() > 4f) {
+                    rippleClipPath.rewind();
+                    rippleClipPath.addRoundRect(AndroidUtilities.rectTmp, r, r, Path.Direction.CW);
+                    canvas.save();
+                    canvas.clipPath(rippleClipPath);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                            canvas,
+                            action.rippleX,
+                            action.rippleY,
+                            Math.max(AndroidUtilities.rectTmp.width(), AndroidUtilities.rectTmp.height()) * 0.9f,
+                            elapsed / 460f,
+                            color != 0 ? color : 0xFF7FD9FF,
+                            !isButtonColorLight(),
+                            action.getAlpha() * alphaFraction1 * 0.85f
+                    );
+                    canvas.restore();
+                    invalidate();
+                } else if (elapsed >= 460L) {
+                    action.rippleStartMs = 0L;
+                }
+            }
         }
         hideUnusedGlass();
 
@@ -390,8 +452,7 @@ public class ProfileActionsView extends View {
         alpha *= action.getAlpha();
         final float cx = action.rect.centerX();
         final float cy = action.rect.centerY();
-        fraction *= action.getScale();
-        canvas.scale(fraction, fraction, cx, cy);
+        canvas.scale(fraction * action.getScaleX(), fraction * action.getScaleY(), cx, cy);
         canvas.clipRect(action.rect);
 
         updateBounds(action);
@@ -475,7 +536,7 @@ public class ProfileActionsView extends View {
     }
 
     public float getRoundRadius() {
-        return dp(16);
+        return org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? dp(20) : dp(16);
     }
 
     private Action hit = null;
@@ -502,7 +563,11 @@ public class ProfileActionsView extends View {
                     downX = x;
                     downY = y;
                     downTime = System.currentTimeMillis();
+                    hit.rippleStartMs = SystemClock.uptimeMillis();
+                    hit.rippleX = x;
+                    hit.rippleY = y;
                     hit.bounce.setPressed(true);
+                    invalidate();
 //                    try {
 //                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
 //                    } catch (Exception ignore) {}
@@ -960,6 +1025,8 @@ public class ProfileActionsView extends View {
         int key;
 
         private final ButtonBounce bounce = new ButtonBounce(ProfileActionsView.this);
+        long rippleStartMs = 0L;
+        float rippleX, rippleY;
         final RectF prevRect = new RectF();
         final RectF rect = new RectF();
 
@@ -1153,6 +1220,14 @@ public class ProfileActionsView extends View {
 
         public float getScale() {
             return bounce.getScale(0.04f);
+        }
+
+        public float getScaleX() {
+            return bounce.getJellyScaleX(0.06f);
+        }
+
+        public float getScaleY() {
+            return bounce.getJellyScaleY(0.06f);
         }
 
         public void update(ActionButton button) {

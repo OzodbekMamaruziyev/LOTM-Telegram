@@ -1530,8 +1530,28 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         setTransitionProgress(0);
         setAlpha(1f);
         notificationsLocker.lock();
+        final boolean jellyEnabled = org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
         ObjectAnimator animator;
-        if (allowSmoothEnterTransition()) {
+        if (jellyEnabled) {
+            animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration(310);
+            animator.setInterpolator(new OvershootInterpolator(0.85f));
+            ValueAnimator jellyAnim = ValueAnimator.ofFloat(0f, 1f).setDuration(320);
+            jellyAnim.addUpdateListener(a ->
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.applyPopupOpenJelly(this, (float) a.getAnimatedValue())
+            );
+            jellyAnim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(ReactionsContainerLayout.this);
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(ReactionsContainerLayout.this);
+                }
+            });
+            jellyAnim.start();
+        } else if (allowSmoothEnterTransition()) {
             animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration(250);
             animator.setInterpolator(new OvershootInterpolator(0.5f));
         } else {
