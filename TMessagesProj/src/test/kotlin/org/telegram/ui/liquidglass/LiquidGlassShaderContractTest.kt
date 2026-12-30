@@ -321,7 +321,8 @@ class LiquidGlassShaderContractTest {
             "thickness",
             "refract_index",
             "refract_intensity",
-            "foreground_color_premultiplied"
+            "foreground_color_premultiplied",
+            "light_dir"
         )
         val plain = readRawShader("liquid_glass_shader.agsl")
         val arrow = readRawShader("liquid_glass_arrow_shader.agsl")
@@ -334,6 +335,7 @@ class LiquidGlassShaderContractTest {
             assertTrue("$name must apply convex lupaPull", src.contains("lupaPull"))
             assertTrue("$name must apply RGB chromatic aberration", src.contains("sR.r, sG.g, sB.b"))
             assertTrue("$name must render specular catchlights", src.contains("specKey") && src.contains("specKick") && src.contains("fresnel"))
+            assertTrue("$name must bind light_dir inside main", src.contains("length(light_dir)"))
         }
     }
 
@@ -376,5 +378,112 @@ class LiquidGlassShaderContractTest {
         assertTrue("Expected edgeZone clamped by minHalf", shader.contains("minHalf") && shader.contains("min(14.0 * dpr, minHalf"))
         assertTrue("Expected lupaPull capped by maxLupa", shader.contains("maxLupa"))
         assertTrue("Expected chromatic dispersion restricted via caEdge", shader.contains("caEdge"))
+    }
+
+    @Test
+    fun gyroLightMathNormalizesAndClamps() {
+        val neutral = LiquidGlassGyroController.computeLightFromTilt(0f, 0f)
+        assertEquals(-90f, neutral.angleDeg, 1e-4f)
+        assertEquals(0f, neutral.dirX, 1e-4f)
+        assertEquals(-1f, neutral.dirY, 1e-4f)
+
+        val extremePos = LiquidGlassGyroController.computeLightFromTilt(5f, 3f)
+        assertTrue("Expected clamped positive angle <= -42, got ${extremePos.angleDeg}", extremePos.angleDeg <= -42f)
+        val lenPos = kotlin.math.sqrt(extremePos.dirX * extremePos.dirX + extremePos.dirY * extremePos.dirY)
+        assertEquals(1f, lenPos, 1e-3f)
+
+        val extremeNeg = LiquidGlassGyroController.computeLightFromTilt(-5f, -3f)
+        assertTrue("Expected clamped negative angle >= -138, got ${extremeNeg.angleDeg}", extremeNeg.angleDeg >= -138f)
+        val lenNeg = kotlin.math.sqrt(extremeNeg.dirX * extremeNeg.dirX + extremeNeg.dirY * extremeNeg.dirY)
+        assertEquals(1f, lenNeg, 1e-3f)
+
+        val s1 = LiquidGlassGyroController.smoothTilt(0f, 1f, 0.14f)
+        val s2 = LiquidGlassGyroController.smoothTilt(s1, 1f, 0.14f)
+        assertTrue("Expected monotonic smoothing 0 < $s1 < $s2 < 1", s1 in 0f..1f && s2 > s1 && s2 < 1f)
+    }
+
+    @Test
+    fun metaballBridgeStrengthAndHardwareGuard() {
+        assertEquals(1f, LiquidGlassMetaballRenderer.computeBridgeStrength(30f, 20f, 20f, 60f), 1e-4f)
+        assertEquals(0f, LiquidGlassMetaballRenderer.computeBridgeStrength(120f, 20f, 20f, 60f), 1e-4f)
+        val mid = LiquidGlassMetaballRenderer.computeBridgeStrength(70f, 20f, 20f, 60f)
+        assertTrue("Expected mid bridge strength in (0, 1), got $mid", mid > 0f && mid < 1f)
+
+        assertFalse(LiquidGlassMetaballRenderer.shouldUseAgsl(sdkInt = 32, isHardwareAccelerated = true, agslAllowed = true))
+        assertFalse(LiquidGlassMetaballRenderer.shouldUseAgsl(sdkInt = 34, isHardwareAccelerated = false, agslAllowed = true))
+        assertFalse(LiquidGlassMetaballRenderer.shouldUseAgsl(sdkInt = 34, isHardwareAccelerated = true, agslAllowed = false))
+        assertTrue(LiquidGlassMetaballRenderer.shouldUseAgsl(sdkInt = 33, isHardwareAccelerated = true, agslAllowed = true))
+    }
+
+    @Test
+    fun dynamicIslandEqualizerAndMorphBounds() {
+        assertEquals(0.22f, LiquidGlassDynamicIslandHelper.computeEqualizerBarHeight(0, 1.5f, isPlaying = false), 1e-4f)
+        for (i in 0 until 4) {
+            val h = LiquidGlassDynamicIslandHelper.computeEqualizerBarHeight(i, 1.25f + i * 0.3f, isPlaying = true)
+            assertTrue("Expected eq height in 0.18..1.0, got $h", h in 0.18f..1.0f)
+        }
+        val mStart = LiquidGlassDynamicIslandHelper.computeMorphScale(0L, 380L)
+        val mMid = LiquidGlassDynamicIslandHelper.computeMorphScale(95L, 380L)
+        val mEnd = LiquidGlassDynamicIslandHelper.computeMorphScale(400L, 380L)
+        assertEquals(1.0f, mStart, 1e-4f)
+        assertTrue("Expected gentle morph overshoot during transition, got $mMid", mMid > 1.0f && mMid <= 1.036f)
+        assertEquals(1.0f, mEnd, 1e-4f)
+    }
+
+    @Test
+    fun progressiveBlurOverlayGuardsAndSigmaCurve() {
+        assertFalse(LiquidGlassProgressiveBlurOverlay.shouldUseHardwareProgressiveBlur(32, true, true, true))
+        assertFalse(LiquidGlassProgressiveBlurOverlay.shouldUseHardwareProgressiveBlur(34, false, true, true))
+        assertFalse(LiquidGlassProgressiveBlurOverlay.shouldUseHardwareProgressiveBlur(34, true, false, true))
+        assertFalse(LiquidGlassProgressiveBlurOverlay.shouldUseHardwareProgressiveBlur(34, true, true, false))
+        assertTrue(LiquidGlassProgressiveBlurOverlay.shouldUseHardwareProgressiveBlur(33, true, true, true))
+
+        val s0 = LiquidGlassProgressiveBlurOverlay.computeEdgeSigma(0f, 2f)
+        val s1 = LiquidGlassProgressiveBlurOverlay.computeEdgeSigma(1f, 2f)
+        assertTrue("Expected monotonic clamped edge sigma 2 <= $s0 < $s1 <= 28", s0 >= 2f && s1 > s0 && s1 <= 28f)
+    }
+
+    @Test
+    fun lotmGrayFogParticleBounds() {
+        for (i in 0 until 18) {
+            val p = LotmGrayFogRenderer.computeFogParticle(i, 3.7f, 400f, 800f, 2.75f)
+            assertTrue("Particle x out of bounds: ${p.x}", p.x in 0f..400f)
+            assertTrue("Particle y out of bounds: ${p.y}", p.y in 0f..800f)
+            assertTrue("Particle alpha out of bounds: ${p.alpha}", p.alpha in 0f..0.6f)
+            assertTrue("Particle radius must be positive: ${p.radiusPx}", p.radiusPx > 0f)
+        }
+    }
+
+    @Test
+    fun v10FeaturePreferencesDefaultTrueAndResetCleanly() {
+        try {
+            LiquidGlassPreferences.resetToDefaults()
+            assertTrue(LiquidGlassPreferences.gyroSpecularEnabled)
+            assertTrue(LiquidGlassPreferences.metaballAnimationsEnabled)
+            assertTrue(LiquidGlassPreferences.dynamicIslandEnabled)
+            assertTrue(LiquidGlassPreferences.progressiveEdgeBlurEnabled)
+            assertTrue(LiquidGlassPreferences.lotmGrayFogEnabled)
+
+            LiquidGlassPreferences.gyroSpecularEnabled = false
+            LiquidGlassPreferences.metaballAnimationsEnabled = false
+            LiquidGlassPreferences.dynamicIslandEnabled = false
+            LiquidGlassPreferences.progressiveEdgeBlurEnabled = false
+            LiquidGlassPreferences.lotmGrayFogEnabled = false
+
+            assertFalse(LiquidGlassPreferences.gyroSpecularEnabled)
+            assertFalse(LiquidGlassPreferences.metaballAnimationsEnabled)
+            assertFalse(LiquidGlassPreferences.dynamicIslandEnabled)
+            assertFalse(LiquidGlassPreferences.progressiveEdgeBlurEnabled)
+            assertFalse(LiquidGlassPreferences.lotmGrayFogEnabled)
+
+            LiquidGlassPreferences.resetToDefaults()
+            assertTrue(LiquidGlassPreferences.gyroSpecularEnabled)
+            assertTrue(LiquidGlassPreferences.metaballAnimationsEnabled)
+            assertTrue(LiquidGlassPreferences.dynamicIslandEnabled)
+            assertTrue(LiquidGlassPreferences.progressiveEdgeBlurEnabled)
+            assertTrue(LiquidGlassPreferences.lotmGrayFogEnabled)
+        } finally {
+            LiquidGlassPreferences.resetToDefaults()
+        }
     }
 }

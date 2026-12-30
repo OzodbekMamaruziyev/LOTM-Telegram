@@ -1773,6 +1773,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         private final float[] radiiLeft = new float[8], radiiRight = new float[8];
 
         private AnimatedFloat hidePauseT = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private boolean prevSnapLocked;
+        private long lockSnapRippleMs;
 
         @Override
         protected void onDraw(Canvas canvas) {
@@ -1959,6 +1961,53 @@ public class ChatActivityEnterView extends FrameLayout implements
             canvas.scale(s, s, cx, lockMiddleY + dy);
 
             rectF.set(cx - dpf2(18), lockY + dy, cx + dpf2(18), lockY + dy + lockSize);
+
+            if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()
+                    && !canceledByGesture && transformToSeekbar == 0 && recordCircle != null) {
+                if (!sendButtonVisible && recordingAudioVideo && slideToCancelLockProgress > 0.05f) {
+                    final float rawOrbY = recordCircle.getY() + recordCircle.drawingCy - getY();
+                    final float orbY = Math.max(rectF.bottom + dpf2(8), rawOrbY);
+                    final float orbR = Math.max(dpf2(22), recordCircle.drawingCircleRadius * 0.72f);
+                    final float bridgeAlpha = s * Math.max(0f, 1f - Math.min(1f, snapAnimationProgress));
+                    if (bridgeAlpha > 0.02f) {
+                        org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                                canvas,
+                                cx,
+                                rectF.bottom - dpf2(18),
+                                dpf2(18),
+                                cx,
+                                orbY,
+                                orbR,
+                                dp(104),
+                                getThemedColor(Theme.key_chat_messagePanelVoiceBackground),
+                                Theme.isCurrentThemeDark(),
+                                AndroidUtilities.density,
+                                bridgeAlpha
+                        );
+                    }
+                }
+                final boolean isLockedNow = snapAnimationProgress > 0.08f;
+                if (isLockedNow && !prevSnapLocked) {
+                    lockSnapRippleMs = SystemClock.uptimeMillis();
+                }
+                prevSnapLocked = isLockedNow;
+                if (lockSnapRippleMs > 0L) {
+                    final float rp = org.telegram.ui.liquidglass.LiquidGlassPaintHelper.computeRippleProgress(
+                            SystemClock.uptimeMillis() - lockSnapRippleMs, 460L
+                    );
+                    if (rp < 1f) {
+                        org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                                canvas, cx, rectF.centerY(), dp(42), rp,
+                                getThemedColor(Theme.key_chat_messagePanelVoiceBackground),
+                                Theme.isCurrentThemeDark(), s
+                        );
+                        invalidate();
+                    } else {
+                        lockSnapRippleMs = 0L;
+                    }
+                }
+            }
 
             if (useGlassDesign) { // [DICTATION] floating-pill style that reads over light bubbles too
                 drawFloatPill(canvas, rectF, dpf2(18), 0, 0, 0, 1f);

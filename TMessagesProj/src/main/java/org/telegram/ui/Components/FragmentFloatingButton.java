@@ -69,7 +69,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         addView(progressView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         setAnimatedVisibility(progressView, 0);
 
-        ScaleStateListAnimator.apply(this);
+        ScaleStateListAnimator.apply(this, 0.14f, 1.85f);
         if (!isSubButton) {
             setOutlineProvider(ViewOutlineProviderImpl.BOUNDS_OVAL);
             setTranslationZ(dpf2(0.5f));
@@ -102,6 +102,26 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         }
 
         updateColors();
+    }
+
+    public float getVisibilityFactor() {
+        return animatorButtonVisible.getFloatValue();
+    }
+
+    private long tapRippleStartMs;
+    private float tapRippleX, tapRippleY;
+    private final android.graphics.Path tapRippleClipPath = new android.graphics.Path();
+    private final android.graphics.RectF tapRippleRect = new android.graphics.RectF();
+
+    @Override
+    public boolean onTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            tapRippleX = event.getX();
+            tapRippleY = event.getY();
+            tapRippleStartMs = android.os.SystemClock.uptimeMillis();
+            invalidate();
+        }
+        return super.onTouchEvent(event);
     }
 
     public void setProgressVisible(boolean visible, boolean animated) {
@@ -264,6 +284,31 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             iBlur3Background.draw(canvas);
         }
         super.draw(canvas);
+        if (tapRippleStartMs > 0L && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            final float rp = org.telegram.ui.liquidglass.LiquidGlassPaintHelper.computeRippleProgress(
+                android.os.SystemClock.uptimeMillis() - tapRippleStartMs, 440L
+            );
+            if (rp < 1f) {
+                final float inset = isSubButton ? dp(5.66f) : 0f;
+                tapRippleRect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+                if (tapRippleRect.width() > 2f && tapRippleRect.height() > 2f) {
+                    final float r = Math.min(tapRippleRect.width(), tapRippleRect.height()) * 0.5f;
+                    tapRippleClipPath.reset();
+                    tapRippleClipPath.addRoundRect(tapRippleRect, r, r, android.graphics.Path.Direction.CW);
+                    canvas.save();
+                    canvas.clipPath(tapRippleClipPath);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                        canvas, tapRippleX, tapRippleY, Math.max(tapRippleRect.width(), tapRippleRect.height()) * 0.9f, rp,
+                        Theme.getColor(Theme.key_chats_actionBackground, resourcesProvider),
+                        Theme.isCurrentThemeDark(), 0.92f
+                    );
+                    canvas.restore();
+                }
+                invalidate();
+            } else {
+                tapRippleStartMs = 0L;
+            }
+        }
     }
 
     @Override

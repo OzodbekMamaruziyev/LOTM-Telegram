@@ -920,6 +920,31 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 result = super.drawChild(canvas, child, drawingTime);
                 canvas.restore();
             } else {
+                if (child == floatingButtonStories && floatingButton3 != null
+                        && floatingButtonStories.getVisibility() == VISIBLE && floatingButton3.getVisibility() == VISIBLE
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()) {
+                    final float fMain = floatingButton3.getVisibilityFactor();
+                    final float fSub = floatingButtonStories.getVisibilityFactor();
+                    final boolean active = (fMain > 0.04f && fMain < 0.96f)
+                            || (fSub > 0.04f && fSub < 0.96f)
+                            || floatingButton3.isPressed()
+                            || floatingButtonStories.isPressed();
+                    if (active) {
+                        final float x1 = floatingButton3.getX() + floatingButton3.getMeasuredWidth() * 0.5f;
+                        final float y1 = floatingButton3.getY() + floatingButton3.getMeasuredHeight() * 0.5f;
+                        final float r1 = floatingButton3.getMeasuredWidth() * 0.44f * floatingButton3.getScaleX();
+                        final float x2 = floatingButtonStories.getX() + floatingButtonStories.getMeasuredWidth() * 0.5f;
+                        final float y2 = floatingButtonStories.getY() + floatingButtonStories.getMeasuredHeight() * 0.5f;
+                        final float r2 = floatingButtonStories.getMeasuredWidth() * 0.38f * floatingButtonStories.getScaleX();
+                        org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                                canvas, x1, y1, r1, x2, y2, r2, dp(38),
+                                Theme.getColor(Theme.key_chats_actionBackground),
+                                Theme.isCurrentThemeDark(), AndroidUtilities.density,
+                                Math.min(floatingButton3.getAlpha(), floatingButtonStories.getAlpha())
+                        );
+                    }
+                }
                 result = super.drawChild(canvas, child, drawingTime);
             }
             return result;
@@ -1778,8 +1803,40 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             super.onDraw(canvas);
         }
 
+        private final org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay progressiveBlurOverlay =
+                new org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay();
+
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if (!org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.isBlurCapturing()
+                    && rightFragmentOpenedProgress == 0f
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getProgressiveEdgeBlurEnabled()) {
+                final int h = getMeasuredHeight();
+                final int topBandH = Math.min(h / 4, Math.max(dp(44), getPaddingTop() + dp(16)));
+                final int botBandH = Math.min(h / 4, dp(68));
+                final int botStart = Math.max(topBandH, h - botBandH);
+                progressiveBlurOverlay.drawWithProgressiveEdges(
+                        canvas,
+                        getMeasuredWidth(),
+                        h,
+                        0,
+                        topBandH,
+                        botStart,
+                        botBandH,
+                        Theme.isCurrentThemeDark(),
+                        AndroidUtilities.density,
+                        c -> {
+                            dispatchDrawContent(c);
+                            return kotlin.Unit.INSTANCE;
+                        }
+                );
+            } else {
+                dispatchDrawContent(canvas);
+            }
+        }
+
+        private void dispatchDrawContent(Canvas canvas) {
             canvas.save();
             if (rightFragmentOpenedProgress > 0) {
                 canvas.clipRect(0, 0, AndroidUtilities.lerp(getMeasuredWidth(), dp(RightSlidingDialogContainer.getRightPaddingSize()), rightFragmentOpenedProgress), getMeasuredHeight());
@@ -2016,6 +2073,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            progressiveBlurOverlay.discard();
         }
 
         @Override

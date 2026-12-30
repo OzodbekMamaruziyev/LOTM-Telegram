@@ -45,7 +45,7 @@ object LiquidGlassPaintHelper {
 
     @JvmStatic
     @JvmOverloads
-    internal fun computeRippleProgress(elapsedMs: Long, durationMs: Long = 520L): Float {
+    fun computeRippleProgress(elapsedMs: Long, durationMs: Long = 520L): Float {
         if (elapsedMs < 0L || durationMs <= 0L) return 0f
         return (elapsedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     }
@@ -189,6 +189,9 @@ object LiquidGlassPaintHelper {
         val midRimA = ((if (isDark) 168 else 224) * a).toInt().coerceIn(0, 255)
         val sideRimA = ((if (isDark) 28 else 48) * a).toInt().coerceIn(0, 255)
         rimPaint.strokeWidth = strokeW
+        val tiltShift = (LiquidGlassGyroController.tiltX() * 0.20f).coerceIn(-0.20f, 0.20f)
+        val stop1 = (0.22f + tiltShift).coerceIn(0.06f, 0.45f)
+        val stop2 = (0.78f + tiltShift).coerceIn(0.55f, 0.94f)
         rimPaint.shader = LinearGradient(
             left, y, right, y,
             intArrayOf(
@@ -197,7 +200,7 @@ object LiquidGlassPaintHelper {
                 Color.argb(midRimA, 255, 255, 255),
                 Color.argb(sideRimA, 255, 255, 255)
             ),
-            floatArrayOf(0f, 0.22f, 0.78f, 1f),
+            floatArrayOf(0f, stop1, stop2, 1f),
             Shader.TileMode.CLAMP
         )
         rimPaint.alpha = 255
@@ -334,9 +337,10 @@ object LiquidGlassPaintHelper {
         clipPath.addRoundRect(rect, r, r, Path.Direction.CW)
 
         // Upper delicate crystal sheen
+        val tiltShiftX = LiquidGlassGyroController.tiltX() * rect.width() * 0.25f
         val topSheenA = ((if (isPressed) 78 else if (isDark) 34 else 58) * a).toInt().coerceIn(0, 255)
         sheenPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.top + h * 0.52f,
+            rect.centerX() + tiltShiftX, rect.top, rect.centerX() - tiltShiftX * 0.5f, rect.top + h * 0.52f,
             intArrayOf(
                 Color.argb(topSheenA, 255, 255, 255),
                 Color.argb((topSheenA * 0.14f).toInt(), 255, 255, 255),
@@ -350,7 +354,7 @@ object LiquidGlassPaintHelper {
         // Subtle lower bounce highlight
         val bottomGlowA = ((if (isDark) 24 else 42) * a).toInt().coerceIn(0, 255)
         glowPaint.shader = LinearGradient(
-            rect.left, rect.bottom - h * 0.36f, rect.left, rect.bottom,
+            rect.centerX() - tiltShiftX * 0.5f, rect.bottom - h * 0.36f, rect.centerX() + tiltShiftX, rect.bottom,
             intArrayOf(Color.TRANSPARENT, Color.argb(bottomGlowA, 255, 255, 255)),
             null,
             Shader.TileMode.CLAMP
@@ -375,7 +379,7 @@ object LiquidGlassPaintHelper {
         val rimBotA = ((if (isDark) 108 else 142) * a).toInt().coerceIn(0, 255)
         rimPaint.strokeWidth = strokeW
         rimPaint.shader = LinearGradient(
-            rimRect.left, rimRect.top, rimRect.left, rimRect.bottom,
+            rimRect.centerX() + tiltShiftX, rimRect.top, rimRect.centerX() - tiltShiftX, rimRect.bottom,
             intArrayOf(
                 Color.argb(rimTopA, 255, 255, 255),
                 Color.argb(rimMidA, 255, 255, 255),
@@ -440,9 +444,15 @@ object LiquidGlassPaintHelper {
         fillPaint.shader = null
 
         // Curved upper specular meniscus crescent
-        tmpRect.set(cx - radius * 0.62f, cy - radius * 0.80f, cx + radius * 0.62f, cy - radius * 0.04f)
+        val orbTiltShift = LiquidGlassGyroController.tiltX() * radius * 0.42f
+        tmpRect.set(
+            cx - radius * 0.62f + orbTiltShift * 0.55f,
+            cy - radius * 0.80f,
+            cx + radius * 0.62f + orbTiltShift * 0.55f,
+            cy - radius * 0.04f
+        )
         sheenPaint.shader = LinearGradient(
-            cx, tmpRect.top, cx, tmpRect.bottom,
+            cx + orbTiltShift, tmpRect.top, cx - orbTiltShift * 0.4f, tmpRect.bottom,
             intArrayOf(
                 Color.argb(((if (isPressed) 225 else 185) * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
                 Color.argb(0, 255, 255, 255)
@@ -458,7 +468,7 @@ object LiquidGlassPaintHelper {
         val strokeW = (radius * 0.11f).coerceIn(1.0f, 2.6f)
         rimPaint.strokeWidth = strokeW
         rimPaint.shader = LinearGradient(
-            cx, cy - radius, cx, cy + radius,
+            cx + orbTiltShift, cy - radius, cx - orbTiltShift, cy + radius,
             intArrayOf(
                 Color.argb((225 * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
                 Color.argb((65 * rimA).toInt().coerceIn(0, 255), 255, 255, 255),

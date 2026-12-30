@@ -139,10 +139,16 @@ fun FloatingBottomNavBar(
         } else {
             if (isDark) 0.88f else 0.95f
         }
+        val gyroLightAngle = if (LiquidGlassPreferences.enabled && LiquidGlassPreferences.gyroSpecularEnabled) {
+            LiquidGlassGyroController.liveLightAngleDeg
+        } else {
+            baseStyle.lightAngleDeg
+        }
         baseStyle.copy(
             glassColor = baseStyle.glassColor.copy(alpha = alphaTarget),
             refractiveIndex = 1.38f,
             chromaticAberration = if (isDark) 0.44f else 0.38f,
+            lightAngleDeg = gyroLightAngle,
             lightIntensity = baseStyle.lightIntensity * rimScale,
             fresnelStrength = baseStyle.fresnelStrength * rimScale
         )

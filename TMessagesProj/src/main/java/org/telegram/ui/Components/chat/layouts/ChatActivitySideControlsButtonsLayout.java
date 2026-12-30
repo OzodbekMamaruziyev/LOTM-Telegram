@@ -174,12 +174,20 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
             }
 
             final float visibility = holder.visibilityAnimator.getFloatValue();
-            final float counterVisibility = holder.counterVisibilityAnimator.getFloatValue();
+            final float clampedVis = Math.max(0f, Math.min(1f, visibility));
+            final float counterVisibility = Math.max(0f, Math.min(1f, holder.counterVisibilityAnimator.getFloatValue()));
 
             holder.button.setVisibility(visibility > 0 ? VISIBLE : GONE);
-            holder.button.setAlpha(visibility);
-            holder.button.setScaleX(lerp(0.7f, 1f, visibility));
-            holder.button.setScaleY(lerp(0.7f, 1f, visibility));
+            holder.button.setAlpha(clampedVis);
+            if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()
+                    && buttonId != BUTTON_ATTACH) {
+                holder.button.setScaleX(lerp(0.62f, 1f, visibility));
+                holder.button.setScaleY(lerp(0.76f, 1f, visibility));
+            } else {
+                holder.button.setScaleX(lerp(0.7f, 1f, clampedVis));
+                holder.button.setScaleY(lerp(0.7f, 1f, clampedVis));
+            }
             if (buttonId != BUTTON_ATTACH) {
                 holder.button.setTranslationY(dp(80) * (1f - visibility) - totalHeight);
             }
@@ -187,7 +195,7 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
             final int height = dp(44);
             final int gap = dp(10 + 10 * counterVisibility);
 
-            totalHeight += (height + gap) * visibility;
+            totalHeight += (height + gap) * clampedVis;
         }
     }
 
@@ -211,11 +219,14 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
 
     private ButtonHolder getOrCreateButtonHolder(final int buttonId) {
         if (buttonHolders[buttonId] == null) {
-
+            final boolean springDrop = buttonId != BUTTON_ATTACH
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled();
             final BoolAnimator visibilityAnimator = new BoolAnimator(
                 (buttonId << 16) | ANIMATOR_ID_VISIBILITY, this,
-                buttonId == BUTTON_ATTACH ? CubicBezierInterpolator.EASE_OUT_QUINT : AnimatorUtils.DECELERATE_INTERPOLATOR,
-                buttonId == BUTTON_ATTACH ? 300 : 280
+                buttonId == BUTTON_ATTACH ? CubicBezierInterpolator.EASE_OUT_QUINT
+                    : (springDrop ? CubicBezierInterpolator.EASE_OUT_BACK : AnimatorUtils.DECELERATE_INTERPOLATOR),
+                buttonId == BUTTON_ATTACH ? 300 : (springDrop ? 340 : 280)
             );
 
             final BoolAnimator counterVisibilityAnimator = new BoolAnimator(

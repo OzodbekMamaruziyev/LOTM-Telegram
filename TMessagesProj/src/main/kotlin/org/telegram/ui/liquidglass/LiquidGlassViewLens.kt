@@ -435,7 +435,7 @@ class LiquidGlassViewLens {
                 cornerRadiusPx = cornerRadiusPx,
                 dpr = dpr,
                 glassColor = ComposeColor.Transparent,
-                lightAngleDeg = -90f,
+                lightAngleDeg = LiquidGlassGyroController.lightAngleDeg(),
                 lightIntensity = if (isDark) 0.98f else 0.90f,
                 ambientStrength = if (isDark) 0.44f else 0.36f,
                 saturation = if (isDark) 1.38f else 1.55f,

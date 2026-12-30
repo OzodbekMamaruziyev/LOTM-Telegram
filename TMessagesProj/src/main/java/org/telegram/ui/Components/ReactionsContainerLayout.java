@@ -632,14 +632,17 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             .setColorProvider(backgroundColorProvider)
             .setRadius(dp(24))
             .setPadding(dp(8));
+        this.blurredBackgroundDrawable.setLiquidGlassEffectAllowed();
         this.blurredBackgroundDrawable1 = backgroundFactory.create(this, true)
             .setColorProvider(backgroundColorProvider)
             .setRadius(dp(8))
             .setPadding(dp(8));
+        this.blurredBackgroundDrawable1.setLiquidGlassEffectAllowed();
         this.blurredBackgroundDrawable2 = backgroundFactory.create(this, true)
             .setColorProvider(backgroundColorProvider)
             .setRadius(dp(4))
             .setPadding(dp(8));
+        this.blurredBackgroundDrawable2.setLiquidGlassEffectAllowed();
     }
 
 

@@ -1195,6 +1195,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         currentStyle = style;
+        islandMorphStartMs = android.os.SystemClock.uptimeMillis();
         frameLayout.setWillNotDraw(currentStyle != STYLE_INACTIVE_GROUP_CALL);
         if (style != STYLE_INACTIVE_GROUP_CALL) {
             notifyButtonEnabled = false;
@@ -2654,6 +2655,20 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     }
 
     private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private long islandMorphStartMs = 0L;
+    private long islandRippleStartMs = 0L;
+    private float islandRippleX, islandRippleY;
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            islandRippleX = ev.getX();
+            islandRippleY = ev.getY();
+            islandRippleStartMs = android.os.SystemClock.uptimeMillis();
+            invalidate();
+        }
+        return super.dispatchTouchEvent(ev);
+    }
 
     public int getCurrentStyle() {
         return currentStyle;
@@ -2667,8 +2682,47 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         if (drawOverlay && getVisibility() != View.VISIBLE) {
             return;
         }
+        final boolean useDynamicIsland = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.getDynamicIslandEnabled()
+                && getMeasuredWidth() > dp(24) && getMeasuredHeight() > dp(16);
+        final long nowMs = android.os.SystemClock.uptimeMillis();
+        final MessageObject playingMessageObject = currentStyle == STYLE_AUDIO_PLAYER
+                ? MediaController.getInstance().getPlayingMessageObject() : null;
+        final boolean isPlaying = playingMessageObject != null && !MediaController.getInstance().isMessagePaused();
+        final boolean isCall = isCallStyle();
+        final float morphElapsed = islandMorphStartMs > 0L ? (nowMs - islandMorphStartMs) : 9999L;
+        final float rippleElapsed = islandRippleStartMs > 0L ? (nowMs - islandRippleStartMs) : 9999L;
+        final float morphScale = useDynamicIsland
+                ? org.telegram.ui.liquidglass.LiquidGlassDynamicIslandHelper.computeMorphScale((long) morphElapsed, 380L)
+                : 1.0f;
+        final int accentColor = getThemedColor(Theme.key_telegram_color);
+        final boolean isDark = Theme.isCurrentThemeDark();
+
+        if (useDynamicIsland) {
+            canvas.save();
+            if (Math.abs(morphScale - 1.0f) > 0.001f) {
+                canvas.scale(morphScale, morphScale, getMeasuredWidth() * 0.5f, getMeasuredHeight() * 0.5f);
+            }
+            if ((currentStyle == STYLE_AUDIO_PLAYER || currentStyle == STYLE_LIVE_LOCATION) && frameLayout.getBackground() != null) {
+                frameLayout.setBackgroundColor(0);
+            }
+            org.telegram.ui.liquidglass.LiquidGlassDynamicIslandHelper.drawCapsuleBackground(
+                    canvas,
+                    getMeasuredWidth(),
+                    getMeasuredHeight(),
+                    accentColor,
+                    isDark,
+                    isPlaying,
+                    isCall,
+                    (long) morphElapsed,
+                    islandRippleX,
+                    islandRippleY,
+                    (long) rippleElapsed,
+                    AndroidUtilities.density
+            );
+        }
+
         if ((currentStyle == STYLE_ACTIVE_GROUP_CALL || currentStyle == STYLE_CONNECTING_GROUP_CALL)) {
-//            boolean mutedByAdmin = GroupCallActivity.groupCallInstance == null && Theme.getFragmentContextViewWavesDrawable().getState() == FragmentContextViewWavesDrawable.MUTE_BUTTON_STATE_MUTED_BY_ADMIN;
             Theme.getFragmentContextViewWavesDrawable().updateState(wasDraw);
             capsuleBlobDrawable.updateState(wasDraw);
 
@@ -2682,21 +2736,40 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             invalidate();
         }
         super.dispatchDraw(canvas);
-        if (getMeasuredWidth() > dp(12) && getMeasuredHeight() > dp(12)) {
-            AndroidUtilities.rectTmp.set(dp(2), 0, getMeasuredWidth() - dp(2), getMeasuredHeight());
-            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, AndroidUtilities.rectTmp, dp(8), Theme.isCurrentThemeDark(), 0.45f, false);
-        }
+        if (useDynamicIsland) {
+            if (currentStyle == STYLE_AUDIO_PLAYER && playingMessageObject != null) {
+                final float rightReserve = (playbackSpeedButton != null && playbackSpeedButton.getVisibility() == VISIBLE)
+                        ? dp(82) : dp(44);
+                org.telegram.ui.liquidglass.LiquidGlassDynamicIslandHelper.drawEqualizerAndLiquidProgress(
+                        canvas,
+                        getMeasuredWidth(),
+                        getMeasuredHeight(),
+                        playingMessageObject.audioProgress,
+                        accentColor,
+                        isDark,
+                        isPlaying,
+                        AndroidUtilities.density,
+                        rightReserve
+                );
+            }
+            canvas.restore();
+            if (isPlaying || isCall || morphElapsed < 420f || rippleElapsed < 460f) {
+                postInvalidateOnAnimation();
+            }
+        } else {
+            if (getMeasuredWidth() > dp(12) && getMeasuredHeight() > dp(12)) {
+                AndroidUtilities.rectTmp.set(dp(2), 0, getMeasuredWidth() - dp(2), getMeasuredHeight());
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, AndroidUtilities.rectTmp, dp(8), isDark, 0.45f, false);
+            }
 
-        if (currentStyle == STYLE_AUDIO_PLAYER) {
-            MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();
-            if (playingMessageObject != null) {
+            if (currentStyle == STYLE_AUDIO_PLAYER && playingMessageObject != null) {
                 final float left = -dpf2(1);
                 final float right = getMeasuredWidth() + dpf2(1);
                 final float p = lerp(left, right, playingMessageObject.audioProgress);
                 final float bottom = getMeasuredHeight();
                 final float top = bottom - dpf2(2);
 
-                progressPaint.setColor(getThemedColor(Theme.key_telegram_color));
+                progressPaint.setColor(accentColor);
                 canvas.drawRoundRect(left, top, p, bottom, dpf2(1), dpf2(1), progressPaint);
             }
         }
@@ -2725,7 +2798,11 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
     @Override
     public void setVisibility(int visibility) {
+        final int prev = getVisibility();
         super.setVisibility(visibility);
+        if (prev != View.VISIBLE && visibility == View.VISIBLE) {
+            islandMorphStartMs = android.os.SystemClock.uptimeMillis();
+        }
         setTopPadding(topPadding);
         if (visibility == View.GONE) {
             wasDraw = false;

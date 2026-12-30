@@ -568,7 +568,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 final int pad = dp(24);
                 canvas.clipRect(dx - pad, dy - pad, dx + width + pad, dy + height + pad);
                 canvas.translate(viewPager.getX(), viewPager.getY());
-                viewPager.draw(canvas);
+                org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.enterBlurCapture();
+                try {
+                    viewPager.draw(canvas);
+                } finally {
+                    org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.exitBlurCapture();
+                }
             } else {
                 final GlassSourceRenderNode source = getActiveTabSource();
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && source != null && contentView.getWidth() > 0 && contentView.getHeight() > 0) {

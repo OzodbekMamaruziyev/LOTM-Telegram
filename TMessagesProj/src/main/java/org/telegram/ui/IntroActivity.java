@@ -249,7 +249,34 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             themeIconView.setContentDescription(LocaleController.getString(toDark ? R.string.AccDescrSwitchToDayTheme : R.string.AccDescrSwitchToNightTheme));
         });
 
-        frameLayout2 = new FrameLayout(context);
+        frameLayout2 = new FrameLayout(context) {
+            {
+                setWillNotDraw(false);
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()) {
+                    org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
+                            canvas,
+                            getWidth(),
+                            getHeight(),
+                            AndroidUtilities.density,
+                            Theme.isCurrentThemeDark(),
+                            1.0f,
+                            true,
+                            getWidth() * 0.5f,
+                            getHeight() * 0.5f,
+                            dp(104)
+                    );
+                    if (isAttachedToWindow()) {
+                        postInvalidateOnAnimation();
+                    }
+                }
+            }
+        };
         frameContainerView.addView(frameLayout2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 78, 0, 0));
 
         TextureView textureView = new TextureView(context);

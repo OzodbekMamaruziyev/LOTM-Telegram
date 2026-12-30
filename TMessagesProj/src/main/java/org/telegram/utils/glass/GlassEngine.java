@@ -318,6 +318,8 @@ public class GlassEngine {
     private long lastOtherGenerationId;
     private long lastThemeGenerationId;
     private long lastGlassSettingsGenerationId;
+    private int lastGyroGenerationId;
+    private boolean gyroDisplayListOnly;
 
 
     private int onDrawUpdateFlags;
@@ -335,6 +337,17 @@ public class GlassEngine {
         if (lastThemeGenerationId != themeGenerationId) {
             lastThemeGenerationId = themeGenerationId;
             flags |= FLAG_INVALIDATED_THEMED;
+        }
+
+        if (lastGyroGenerationId != gyroGenerationId) {
+            lastGyroGenerationId = gyroGenerationId;
+            gyroDisplayListOnly = true;
+            for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
+                final ViewPositionState state = viewPositionStates.get(a);
+                if (state.visible) {
+                    state.invalidated = true;
+                }
+            }
         }
 
         for (RecyclerListView recyclerListView : recyclerListViews) {
@@ -419,7 +432,9 @@ public class GlassEngine {
             flags |= FLAG_INVALIDATED_SCROLL;
         }
 
-        if (flags != 0 || hasInvalidatedDrawables) {
+        if (flags != 0 || hasInvalidatedDrawables || gyroDisplayListOnly) {
+            final boolean wasGyroOnly = gyroDisplayListOnly;
+            gyroDisplayListOnly = false;
             if (flags != 0) {
                 Trace.beginSection("G.Listeners");
                 if (glassInvalidationListener != null) {
@@ -435,12 +450,14 @@ public class GlassEngine {
             Trace.beginSection("G.UpdateDisplayLists");
             for (int a = 0, N = viewPositionStates.size(); a < N; a++) {
                 final ViewPositionState state = viewPositionStates.get(a);
-                if (state.visible && (state.invalidated || invalidateAll || invalidateScroll)) {
+                if (state.visible && (state.invalidated || invalidateAll || invalidateScroll || wasGyroOnly)) {
                     state.invalidated = false;
                     if (state.drawable.shouldHaveDisplayList()) {
                         state.drawable.buildDisplayList();
-                    } else {
+                    } else if (!wasGyroOnly || flags != 0) {
                         state.drawable.invalidateSelf();
+                        state.view.invalidate();
+                    } else {
                         state.view.invalidate();
                     }
                 }
@@ -659,6 +676,11 @@ public class GlassEngine {
 
     private static GlassSettings glassSettings;
     private static int glassSettingsGenerationId;
+    private static int gyroGenerationId;
+
+    public static void notifyGyroLightChanged() {
+        gyroGenerationId++;
+    }
 
     private static void checkGlassSettings() {
         final boolean lotmGlass = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();

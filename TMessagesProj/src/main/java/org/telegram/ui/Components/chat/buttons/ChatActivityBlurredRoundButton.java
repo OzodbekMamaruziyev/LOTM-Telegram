@@ -57,10 +57,51 @@ public class ChatActivityBlurredRoundButton extends FrameLayout implements Facto
         backgroundDrawable.setBounds(0, 0, w, h);
     }
 
+    private long tapRippleStartMs;
+    private float tapRippleX, tapRippleY;
+    private final android.graphics.Path tapRippleClipPath = new android.graphics.Path();
+    private final android.graphics.RectF tapRippleRect = new android.graphics.RectF();
+
+    @Override
+    public boolean onTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+            tapRippleX = event.getX();
+            tapRippleY = event.getY();
+            tapRippleStartMs = android.os.SystemClock.uptimeMillis();
+            invalidate();
+        }
+        return super.onTouchEvent(event);
+    }
+
     @Override
     public void draw(@NonNull Canvas canvas) {
         backgroundDrawable.draw(canvas);
         super.draw(canvas);
+        if (tapRippleStartMs > 0L && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            final float rp = org.telegram.ui.liquidglass.LiquidGlassPaintHelper.computeRippleProgress(
+                android.os.SystemClock.uptimeMillis() - tapRippleStartMs, 420L
+            );
+            if (rp < 1f) {
+                final float inset = dp(CLICK_ZONE_MARGIN);
+                tapRippleRect.set(inset, inset, getWidth() - inset, getHeight() - inset);
+                if (tapRippleRect.width() > 2f && tapRippleRect.height() > 2f) {
+                    final float r = Math.min(tapRippleRect.width(), tapRippleRect.height()) * 0.5f;
+                    tapRippleClipPath.reset();
+                    tapRippleClipPath.addRoundRect(tapRippleRect, r, r, android.graphics.Path.Direction.CW);
+                    canvas.save();
+                    canvas.clipPath(tapRippleClipPath);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                        canvas, tapRippleX, tapRippleY, Math.max(tapRippleRect.width(), tapRippleRect.height()) * 0.9f, rp,
+                        Theme.getColor(Theme.key_chats_actionBackground, resourcesProvider),
+                        Theme.isCurrentThemeDark(), 0.88f
+                    );
+                    canvas.restore();
+                }
+                invalidate();
+            } else {
+                tapRippleStartMs = 0L;
+            }
+        }
     }
 
     @Override

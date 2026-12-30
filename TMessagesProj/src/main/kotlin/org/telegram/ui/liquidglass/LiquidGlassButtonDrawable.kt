@@ -101,6 +101,8 @@ class LiquidGlassButtonDrawable private constructor(
     private var cachedColor = 0
     private var cachedPressed = false
     private var cachedPrefsRevision = -1
+    private var lastGyroDirX = 0f
+    private var lastGyroDirY = -1f
     private var cachedAgslShader: Shader? = null
     private var cachedFallbackGradient: Shader? = null
     private var cachedSheenGradient: Shader? = null
@@ -186,6 +188,8 @@ class LiquidGlassButtonDrawable private constructor(
         val prefsRev = LiquidGlassPreferences.revision
         val glassEnabled = LiquidGlassPreferences.enabled
         val canUseAgsl = glassEnabled && shouldUseAgsl(Build.VERSION.SDK_INT, hardwareAccelerated, agslAllowed) && w >= 2f && h >= 2f
+        val gyroLx = (LiquidGlassGyroController.lightDirX() * 25f).toInt() / 25f
+        val gyroLy = (LiquidGlassGyroController.lightDirY() * 25f).toInt() / 25f
         if (w == cachedWidth &&
             h == cachedHeight &&
             rect.left == cachedLeft &&
@@ -193,6 +197,8 @@ class LiquidGlassButtonDrawable private constructor(
             baseColor == cachedColor &&
             isPressedState == cachedPressed &&
             prefsRev == cachedPrefsRevision &&
+            gyroLx == lastGyroDirX &&
+            gyroLy == lastGyroDirY &&
             (!canUseAgsl || cachedAgslShader != null)
         ) {
             return
@@ -213,6 +219,8 @@ class LiquidGlassButtonDrawable private constructor(
         cachedColor = baseColor
         cachedPressed = isPressedState
         cachedPrefsRevision = prefsRev
+        lastGyroDirX = gyroLx
+        lastGyroDirY = gyroLy
 
         val lum = ColorUtils.calculateLuminance(baseColor)
         val isDarkSurface = lum < 0.35
@@ -303,7 +311,7 @@ class LiquidGlassButtonDrawable private constructor(
                 rs.setFloatUniform(LightweightGlassUniforms.THICKNESS, 14f)
                 rs.setFloatUniform(LightweightGlassUniforms.REFRACTIVE_INDEX, 1.24f)
                 rs.setFloatUniform(LightweightGlassUniforms.CHROMATIC_ABERRATION, if (isPressedState) 0.45f else 0.35f)
-                rs.setFloatUniform(LightweightGlassUniforms.LIGHT_DIRECTION, 0f, -1f)
+                rs.setFloatUniform(LightweightGlassUniforms.LIGHT_DIRECTION, gyroLx, gyroLy)
                 rs.setFloatUniform(LightweightGlassUniforms.LIGHT_INTENSITY, (if (isPressedState) 1.25f else 0.95f) * rimScale)
                 rs.setFloatUniform(LightweightGlassUniforms.FRESNEL_STRENGTH, 0.95f * rimScale)
                 rs.setFloatUniform(LightweightGlassUniforms.EDGE_ABSORPTION, 0.10f)

@@ -511,7 +511,12 @@ public class GlassCaptureSourceCanvas {
             recordingCanvas.translate(
                     -normalizedPositionGlassWithOffset.left,
                     -normalizedPositionGlassWithOffset.top);
-            capture.capture(recordingCanvas, normalizedPositionGlassWithOffset);
+            org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.enterBlurCapture();
+            try {
+                capture.capture(recordingCanvas, normalizedPositionGlassWithOffset);
+            } finally {
+                org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.exitBlurCapture();
+            }
             recordingCanvas.restore();
             renderNode.endRecording();
 

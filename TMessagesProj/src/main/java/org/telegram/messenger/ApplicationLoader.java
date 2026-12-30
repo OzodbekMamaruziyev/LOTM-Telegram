@@ -306,6 +306,11 @@ public class ApplicationLoader extends Application {
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
             return;
         }
+        try {
+            org.telegram.ui.liquidglass.LiquidGlassGyroController.init(this);
+        } catch (Throwable ignore) {
+
+        }
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();

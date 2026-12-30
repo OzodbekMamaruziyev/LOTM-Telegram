@@ -3943,7 +3943,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         AndroidUtilities.rectTmp,
                         bh * 0.5f,
                         Theme.isCurrentThemeDark(),
-                        glassAlpha * 0.82f,
+                        glassAlpha * (isFloating() ? 0.96f : 0.82f),
                         false
                     );
                 }

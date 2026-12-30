@@ -1691,9 +1691,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             emoji.attach();
         }
 
+        private final Runnable grayFogInvalidateRunnable = this::invalidate;
+
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            removeCallbacks(grayFogInvalidateRunnable);
             emoji.detach();
         }
 
@@ -1813,6 +1816,35 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     } else {
                         backgroundPaint.setAlpha((int) (0xFF * progressToGradient));
                         canvas.drawRect(0, 0, getMeasuredWidth(), y1, backgroundPaint);
+                    }
+                }
+                if (y1 > dp(60) && !capturing
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()) {
+                    canvas.save();
+                    canvas.clipRect(0, 0, getMeasuredWidth(), y1);
+                    final float fogCx = avatarContainer != null
+                            ? (avatarContainer.getX() + avatarContainer.getMeasuredWidth() * 0.5f)
+                            : getMeasuredWidth() * 0.5f;
+                    final float fogCy = avatarContainer != null
+                            ? (avatarContainer.getY() + avatarContainer.getMeasuredHeight() * 0.5f)
+                            : y1 * 0.46f;
+                    org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
+                            canvas,
+                            getMeasuredWidth(),
+                            y1,
+                            AndroidUtilities.density,
+                            Theme.isCurrentThemeDark(),
+                            0.72f * (1f - mediaHeaderAnimationProgress),
+                            true,
+                            fogCx,
+                            fogCy,
+                            dp(72)
+                    );
+                    canvas.restore();
+                    if (isAttachedToWindow()) {
+                        removeCallbacks(grayFogInvalidateRunnable);
+                        postDelayed(grayFogInvalidateRunnable, 33L);
                     }
                 }
                 if (hasEmoji && !capturing) {

@@ -8,6 +8,7 @@ uniform float thickness;
 uniform float refract_index;
 uniform float refract_intensity;
 uniform float4 foreground_color_premultiplied;
+uniform float2 light_dir;
 // the arrow: its height, the radius of its tip, of the fillets at the edge, the half width of the stripe it changes
 uniform float4 arrow;
 // xy: the point of the edge on its axis, from the center; zw: the direction out of the body
@@ -125,7 +126,7 @@ half4 main(in float2 fragCoord) {
   half absorption = 0.14 * smoothstep(0.55, 0.96, edgeT) * specScale;
   half3 col = comp.rgb * (1.0 - absorption);
 
-  half2 lightDir = half2(0.0, -1.0);
+  half2 lightDir = length(light_dir) > 0.001 ? normalize(half2(light_dir)) : half2(0.0, -1.0);
   half rimBand = smoothstep(max(safeThick * 0.16, 1.4), 0.0, -sd);
   half ndlKey = max(dot(n2, lightDir), 0.0);
   half ndlKick = max(dot(n2, -lightDir), 0.0);

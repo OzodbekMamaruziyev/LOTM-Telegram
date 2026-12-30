@@ -23,6 +23,11 @@ object LiquidGlassPreferences {
     private const val KEY_WATER_INTENSITY = "water_intensity"
     private const val KEY_SPECULAR_RIM_STRENGTH = "specular_rim_strength"
     private const val KEY_DOCK_PHYSICS_BOUNCE = "dock_physics_bounce"
+    private const val KEY_GYRO_SPECULAR_ENABLED = "gyro_specular_enabled"
+    private const val KEY_METABALL_ANIMATIONS_ENABLED = "metaball_animations_enabled"
+    private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
+    private const val KEY_PROGRESSIVE_EDGE_BLUR_ENABLED = "progressive_edge_blur_enabled"
+    private const val KEY_LOTM_GRAY_FOG_ENABLED = "lotm_gray_fog_enabled"
 
     const val DEFAULT_ENABLED = true
     const val DEFAULT_GLASS_TRANSPARENCY = 0.58f
@@ -31,6 +36,11 @@ object LiquidGlassPreferences {
     const val DEFAULT_WATER_INTENSITY = 1.0f
     const val DEFAULT_SPECULAR_RIM_STRENGTH = 1.0f
     const val DEFAULT_DOCK_PHYSICS_BOUNCE = true
+    const val DEFAULT_GYRO_SPECULAR_ENABLED = true
+    const val DEFAULT_METABALL_ANIMATIONS_ENABLED = true
+    const val DEFAULT_DYNAMIC_ISLAND_ENABLED = true
+    const val DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED = true
+    const val DEFAULT_LOTM_GRAY_FOG_ENABLED = true
 
     private var prefs: SharedPreferences? = null
 
@@ -45,6 +55,11 @@ object LiquidGlassPreferences {
     private var waterIntensityState: Float = DEFAULT_WATER_INTENSITY
     private var specularRimStrengthState: Float = DEFAULT_SPECULAR_RIM_STRENGTH
     private var dockPhysicsBounceState: Boolean = DEFAULT_DOCK_PHYSICS_BOUNCE
+    private var gyroSpecularEnabledState: Boolean = DEFAULT_GYRO_SPECULAR_ENABLED
+    private var metaballAnimationsEnabledState: Boolean = DEFAULT_METABALL_ANIMATIONS_ENABLED
+    private var dynamicIslandEnabledState: Boolean = DEFAULT_DYNAMIC_ISLAND_ENABLED
+    private var progressiveEdgeBlurEnabledState: Boolean = DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED
+    private var lotmGrayFogEnabledState: Boolean = DEFAULT_LOTM_GRAY_FOG_ENABLED
 
     @JvmStatic
     var enabled: Boolean
@@ -114,6 +129,51 @@ object LiquidGlassPreferences {
         }
 
     @JvmStatic
+    var gyroSpecularEnabled: Boolean
+        get() = gyroSpecularEnabledState
+        set(value) {
+            if (gyroSpecularEnabledState == value) return
+            gyroSpecularEnabledState = value
+            persistAndNotify { putBoolean(KEY_GYRO_SPECULAR_ENABLED, value) }
+        }
+
+    @JvmStatic
+    var metaballAnimationsEnabled: Boolean
+        get() = metaballAnimationsEnabledState
+        set(value) {
+            if (metaballAnimationsEnabledState == value) return
+            metaballAnimationsEnabledState = value
+            persistAndNotify { putBoolean(KEY_METABALL_ANIMATIONS_ENABLED, value) }
+        }
+
+    @JvmStatic
+    var dynamicIslandEnabled: Boolean
+        get() = dynamicIslandEnabledState
+        set(value) {
+            if (dynamicIslandEnabledState == value) return
+            dynamicIslandEnabledState = value
+            persistAndNotify { putBoolean(KEY_DYNAMIC_ISLAND_ENABLED, value) }
+        }
+
+    @JvmStatic
+    var progressiveEdgeBlurEnabled: Boolean
+        get() = progressiveEdgeBlurEnabledState
+        set(value) {
+            if (progressiveEdgeBlurEnabledState == value) return
+            progressiveEdgeBlurEnabledState = value
+            persistAndNotify { putBoolean(KEY_PROGRESSIVE_EDGE_BLUR_ENABLED, value) }
+        }
+
+    @JvmStatic
+    var lotmGrayFogEnabled: Boolean
+        get() = lotmGrayFogEnabledState
+        set(value) {
+            if (lotmGrayFogEnabledState == value) return
+            lotmGrayFogEnabledState = value
+            persistAndNotify { putBoolean(KEY_LOTM_GRAY_FOG_ENABLED, value) }
+        }
+
+    @JvmStatic
     fun isEnabled(): Boolean = enabledState
 
     @JvmStatic
@@ -132,6 +192,11 @@ object LiquidGlassPreferences {
         waterIntensityState = sp.getFloat(KEY_WATER_INTENSITY, DEFAULT_WATER_INTENSITY).coerceIn(0f, 1.5f)
         specularRimStrengthState = sp.getFloat(KEY_SPECULAR_RIM_STRENGTH, DEFAULT_SPECULAR_RIM_STRENGTH).coerceIn(0.2f, 1.5f)
         dockPhysicsBounceState = sp.getBoolean(KEY_DOCK_PHYSICS_BOUNCE, DEFAULT_DOCK_PHYSICS_BOUNCE)
+        gyroSpecularEnabledState = sp.getBoolean(KEY_GYRO_SPECULAR_ENABLED, DEFAULT_GYRO_SPECULAR_ENABLED)
+        metaballAnimationsEnabledState = sp.getBoolean(KEY_METABALL_ANIMATIONS_ENABLED, DEFAULT_METABALL_ANIMATIONS_ENABLED)
+        dynamicIslandEnabledState = sp.getBoolean(KEY_DYNAMIC_ISLAND_ENABLED, DEFAULT_DYNAMIC_ISLAND_ENABLED)
+        progressiveEdgeBlurEnabledState = sp.getBoolean(KEY_PROGRESSIVE_EDGE_BLUR_ENABLED, DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED)
+        lotmGrayFogEnabledState = sp.getBoolean(KEY_LOTM_GRAY_FOG_ENABLED, DEFAULT_LOTM_GRAY_FOG_ENABLED)
         revision++
         notifyEngine()
     }
@@ -145,6 +210,11 @@ object LiquidGlassPreferences {
         waterIntensityState = DEFAULT_WATER_INTENSITY
         specularRimStrengthState = DEFAULT_SPECULAR_RIM_STRENGTH
         dockPhysicsBounceState = DEFAULT_DOCK_PHYSICS_BOUNCE
+        gyroSpecularEnabledState = DEFAULT_GYRO_SPECULAR_ENABLED
+        metaballAnimationsEnabledState = DEFAULT_METABALL_ANIMATIONS_ENABLED
+        dynamicIslandEnabledState = DEFAULT_DYNAMIC_ISLAND_ENABLED
+        progressiveEdgeBlurEnabledState = DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED
+        lotmGrayFogEnabledState = DEFAULT_LOTM_GRAY_FOG_ENABLED
         persistAndNotify {
             putBoolean(KEY_ENABLED, enabledState)
             putFloat(KEY_GLASS_TRANSPARENCY, glassTransparencyState)
@@ -153,6 +223,11 @@ object LiquidGlassPreferences {
             putFloat(KEY_WATER_INTENSITY, waterIntensityState)
             putFloat(KEY_SPECULAR_RIM_STRENGTH, specularRimStrengthState)
             putBoolean(KEY_DOCK_PHYSICS_BOUNCE, dockPhysicsBounceState)
+            putBoolean(KEY_GYRO_SPECULAR_ENABLED, gyroSpecularEnabledState)
+            putBoolean(KEY_METABALL_ANIMATIONS_ENABLED, metaballAnimationsEnabledState)
+            putBoolean(KEY_DYNAMIC_ISLAND_ENABLED, dynamicIslandEnabledState)
+            putBoolean(KEY_PROGRESSIVE_EDGE_BLUR_ENABLED, progressiveEdgeBlurEnabledState)
+            putBoolean(KEY_LOTM_GRAY_FOG_ENABLED, lotmGrayFogEnabledState)
         }
     }
 
@@ -168,6 +243,9 @@ object LiquidGlassPreferences {
     private fun notifyEngine() {
         runCatching {
             org.telegram.utils.glass.GlassEngine.notifyCustomGlassSettingsChanged()
+        }
+        runCatching {
+            LiquidGlassGyroController.onPreferencesChanged()
         }
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -134,6 +135,11 @@ private fun LiquidGlassSettingsScreen(
     val waterIntensity = LiquidGlassPreferences.waterIntensity
     val rimStrength = LiquidGlassPreferences.specularRimStrength
     val dockPhysics = LiquidGlassPreferences.dockPhysicsBounce
+    val gyroSpecular = LiquidGlassPreferences.gyroSpecularEnabled
+    val metaballAnimations = LiquidGlassPreferences.metaballAnimationsEnabled
+    val dynamicIsland = LiquidGlassPreferences.dynamicIslandEnabled
+    val progressiveEdgeBlur = LiquidGlassPreferences.progressiveEdgeBlurEnabled
+    val lotmGrayFog = LiquidGlassPreferences.lotmGrayFogEnabled
 
     val bgBrush = remember(isDark) {
         if (isDark) {
@@ -175,7 +181,9 @@ private fun LiquidGlassSettingsScreen(
             transparency = transparency,
             blurStrength = blur,
             waterIntensity = LiquidGlassPreferences.effectiveWaterIntensity(),
-            rimStrength = LiquidGlassPreferences.effectiveSpecularStrength()
+            rimStrength = LiquidGlassPreferences.effectiveSpecularStrength(),
+            lotmGrayFog = enabled && lotmGrayFog,
+            metaballEnabled = enabled && metaballAnimations
         )
 
         // Master Toggle Card
@@ -259,12 +267,32 @@ private fun LiquidGlassSettingsScreen(
                         onClick = { LiquidGlassPreferences.glassTransparency = 0.80f }
                     )
                     PresetChip(
-                        label = "iOS 26 58%",
+                        label = "iOS 26",
                         selected = kotlin.math.abs(transparency - 0.58f) < 0.04f,
                         isDark = isDark,
                         accentColor = accentColor,
                         modifier = Modifier.weight(1f),
                         onClick = { LiquidGlassPreferences.glassTransparency = 0.58f }
+                    )
+                    PresetChip(
+                        label = "LOTM 65%",
+                        selected = kotlin.math.abs(transparency - 0.65f) < 0.04f,
+                        isDark = isDark,
+                        accentColor = Color(0xFFB59CFF),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            LiquidGlassPreferences.enabled = true
+                            LiquidGlassPreferences.glassTransparency = 0.65f
+                            LiquidGlassPreferences.blurStrength = 0.58f
+                            LiquidGlassPreferences.waterEffectEnabled = true
+                            LiquidGlassPreferences.waterIntensity = 1.15f
+                            LiquidGlassPreferences.specularRimStrength = 1.15f
+                            LiquidGlassPreferences.gyroSpecularEnabled = true
+                            LiquidGlassPreferences.metaballAnimationsEnabled = true
+                            LiquidGlassPreferences.dynamicIslandEnabled = true
+                            LiquidGlassPreferences.progressiveEdgeBlurEnabled = true
+                            LiquidGlassPreferences.lotmGrayFogEnabled = true
+                        }
                     )
                     PresetChip(
                         label = "Xira 25%",
@@ -402,6 +430,76 @@ private fun LiquidGlassSettingsScreen(
             }
         }
 
+        // v10 Animations & Atmosphere Card
+        LiquidGlassPanel(
+            isDark = isDark,
+            cornerRadius = 22.dp,
+            style = previewStyle,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                BasicText(
+                    text = "Animatsiyalar va effektlar",
+                    style = TextStyle(color = textPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                )
+                AnimationToggleRow(
+                    title = "Giroskop 3D yaltirashi",
+                    subtitle = "Telefonni qiyshaytirganda shisha qirra nurlari jonli o‘ynaydi",
+                    checked = gyroSpecular,
+                    accentColor = accentColor,
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    onCheckedChange = { LiquidGlassPreferences.gyroSpecularEnabled = it }
+                )
+                AnimationToggleRow(
+                    title = "Suyuq Metaball va prujinali animatsiya",
+                    subtitle = "Ovoz qulflash, FAB, Arxiv tomchisi, Reply va reaksiya to‘lqinlari",
+                    checked = metaballAnimations,
+                    accentColor = Color(0xFF4CC9FF),
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    onCheckedChange = { LiquidGlassPreferences.metaballAnimationsEnabled = it }
+                )
+                AnimationToggleRow(
+                    title = "«Dynamic Island» audio kapsulasi",
+                    subtitle = "Tepadagi musiqa va qo‘ng‘iroq panelida ekvalayzer va shisha morf",
+                    checked = dynamicIsland,
+                    accentColor = Color(0xFF7B8CFF),
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    onCheckedChange = { LiquidGlassPreferences.dynamicIslandEnabled = it }
+                )
+                AnimationToggleRow(
+                    title = "Progressive Edge Blur",
+                    subtitle = "Chat va ro‘yxat chetlarida kontent shisha ostida yumshoq eriydi",
+                    checked = progressiveEdgeBlur,
+                    accentColor = accentColor,
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    onCheckedChange = { LiquidGlassPreferences.progressiveEdgeBlurEnabled = it }
+                )
+                AnimationToggleRow(
+                    title = "LOTM «Gray Fog» atmosferasi",
+                    subtitle = "Kirish va profil fonida sekin suzuvchi mistik tuman zarralari",
+                    checked = lotmGrayFog,
+                    accentColor = Color(0xFFB59CFF),
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    onCheckedChange = { LiquidGlassPreferences.lotmGrayFogEnabled = it }
+                )
+            }
+        }
+
         // Reset Button
         Box(
             modifier = Modifier
@@ -449,6 +547,43 @@ private fun LiquidGlassSettingsScreen(
 }
 
 @Composable
+private fun AnimationToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    accentColor: Color,
+    isDark: Boolean,
+    textPrimary: Color,
+    textSecondary: Color,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(
+                text = title,
+                style = TextStyle(color = textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+            )
+            Spacer(Modifier.height(1.dp))
+            BasicText(
+                text = subtitle,
+                style = TextStyle(color = textSecondary, fontSize = 11.5.sp)
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        LiquidGlassToggle(
+            checked = checked,
+            accentColor = accentColor,
+            isDark = isDark,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
 private fun LiveLiquidGlassPreviewCard(
     isDark: Boolean,
     accentColor: Color,
@@ -456,11 +591,30 @@ private fun LiveLiquidGlassPreviewCard(
     transparency: Float,
     blurStrength: Float,
     waterIntensity: Float,
-    rimStrength: Float
+    rimStrength: Float,
+    lotmGrayFog: Boolean,
+    metaballEnabled: Boolean
 ) {
     var tapPos by remember { mutableStateOf(Offset.Unspecified) }
     var tapStartMs by remember { mutableLongStateOf(0L) }
     var rippleProgress by remember { mutableFloatStateOf(0f) }
+    var dragPos by remember { mutableStateOf(Offset.Unspecified) }
+    var fogTick by remember { mutableLongStateOf(0L) }
+
+    // Observe gyro tilt so the preview glass specular light moves live in Settings
+    @Suppress("UNUSED_VARIABLE")
+    val gyroTiltX = LiquidGlassGyroController.liveTiltX
+    @Suppress("UNUSED_VARIABLE")
+    val gyroTiltY = LiquidGlassGyroController.liveTiltY
+
+    LaunchedEffect(lotmGrayFog) {
+        if (!lotmGrayFog) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { frameNanos ->
+                fogTick = frameNanos
+            }
+        }
+    }
 
     LaunchedEffect(tapStartMs) {
         if (tapStartMs <= 0L) return@LaunchedEffect
@@ -502,8 +656,22 @@ private fun LiveLiquidGlassPreviewCard(
                     tapStartMs = SystemClock.uptimeMillis()
                 }
             }
+            .pointerInput(metaballEnabled) {
+                if (!metaballEnabled) return@pointerInput
+                detectDragGestures(
+                    onDragStart = { start -> dragPos = start },
+                    onDragEnd = { dragPos = Offset.Unspecified },
+                    onDragCancel = { dragPos = Offset.Unspecified },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        dragPos = change.position
+                    }
+                )
+            }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            @Suppress("UNUSED_VARIABLE")
+            val tick = fogTick
             // Vivid LOTM twilight aurora backdrop behind the preview glass
             drawRect(
                 brush = Brush.linearGradient(
@@ -566,6 +734,22 @@ private fun LiveLiquidGlassPreviewCard(
                 center = Offset(size.width * 0.62f, 80.dp.toPx())
             )
 
+            val nativeCanvas = drawContext.canvas.nativeCanvas
+            if (lotmGrayFog) {
+                LotmGrayFogRenderer.drawGrayFog(
+                    nativeCanvas,
+                    size.width,
+                    size.height,
+                    density.density,
+                    isDark = true,
+                    alphaMultiplier = 0.85f,
+                    drawMysticHalo = true,
+                    centerX = size.width * 0.20f,
+                    centerY = size.height * 0.32f,
+                    haloRadius = 32.dp.toPx()
+                )
+            }
+
             // Faux chat stripes behind glass so transparency/blur delta is obvious
             val lineAlpha = (0.48f * (1f - blurStrength * 0.50f)).coerceIn(0.16f, 0.55f)
             drawRoundRect(
@@ -581,7 +765,6 @@ private fun LiveLiquidGlassPreviewCard(
                 cornerRadius = CornerRadius(5.dp.toPx())
             )
 
-            val nativeCanvas = drawContext.canvas.nativeCanvas
             val glassAlpha = LiquidGlassPreferences.computeCrystalTintAlpha(isDark, transparency, enabled)
             val pillRect = android.graphics.RectF(
                 20.dp.toPx(),
@@ -598,6 +781,29 @@ private fun LiveLiquidGlassPreviewCard(
             val orbCx = size.width - 46.dp.toPx()
             val orbCy = size.height - 46.dp.toPx()
             val orbR = 25.dp.toPx()
+
+            // Interactive drag-a-metaball-droplet toy linked to the accent orb
+            if (metaballEnabled && dragPos != Offset.Unspecified) {
+                val dragR = 18.dp.toPx()
+                LiquidGlassMetaballRenderer.drawLiquidBridge(
+                    nativeCanvas,
+                    orbCx,
+                    orbCy,
+                    orbR,
+                    dragPos.x,
+                    dragPos.y,
+                    dragR,
+                    92.dp.toPx(),
+                    accentColor.toArgb(),
+                    isDark = true,
+                    dpr = density.density,
+                    alpha = 0.96f
+                )
+                LiquidGlassPaintHelper.drawGlassOrb(
+                    nativeCanvas, dragPos.x, dragPos.y, dragR, Color(0xFF66D9FF).toArgb(), 0.95f, true
+                )
+            }
+
             LiquidGlassPaintHelper.drawGlassOrb(
                 nativeCanvas, orbCx, orbCy, orbR, accentColor.toArgb(), 1f, false
             )
@@ -634,10 +840,10 @@ private fun LiveLiquidGlassPreviewCard(
         }
 
         BasicText(
-            text = "Jonli sinov • suv to‘lqini uchun bosing",
+            text = "Bosing yoki shishadan tomchi torting ✨",
             style = TextStyle(
-                color = Color.White.copy(alpha = 0.88f),
-                fontSize = 12.sp,
+                color = Color.White.copy(alpha = 0.90f),
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium
             ),
             modifier = Modifier
@@ -824,7 +1030,7 @@ private fun LiquidGlassToggle(
                     cornerRadiusPx = lensR,
                     dpr = dpr,
                     glassColor = Color.Transparent,
-                    lightAngleDeg = -90f,
+                    lightAngleDeg = LiquidGlassGyroController.liveLightAngleDeg,
                     lightIntensity = if (isDark) 0.98f else 0.92f,
                     ambientStrength = if (isDark) 0.44f else 0.36f,
                     saturation = if (isDark) 1.42f else 1.58f,
