@@ -160,4 +160,12 @@ class LiquidGlassShaderContractTest {
         assertTrue(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 33, isHardwareAccelerated = true, agslAllowed = true))
         assertTrue(LiquidWaterVoiceRippleRenderer.shouldUseAgsl(sdkInt = 35, isHardwareAccelerated = true, agslAllowed = true))
     }
+
+    @Test
+    fun waterTouchRippleProgressBoundsAreClamped() {
+        assertEquals(0f, LiquidGlassPaintHelper.computeRippleProgress(-10L, 520L), 1e-4f)
+        assertEquals(0f, LiquidGlassPaintHelper.computeRippleProgress(0L, 520L), 1e-4f)
+        assertEquals(0.5f, LiquidGlassPaintHelper.computeRippleProgress(260L, 520L), 1e-4f)
+        assertEquals(1f, LiquidGlassPaintHelper.computeRippleProgress(999L, 520L), 1e-4f)
+    }
 }

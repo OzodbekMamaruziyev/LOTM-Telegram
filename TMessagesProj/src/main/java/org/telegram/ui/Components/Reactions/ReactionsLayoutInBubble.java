@@ -975,6 +975,9 @@ public class ReactionsLayoutInBubble {
                 canvas.drawPath(tagPath, paint);
             } else {
                 canvas.drawRoundRect(rectF, r, r, paint);
+                if (paint.getAlpha() > 16) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, rectF, r, Theme.isCurrentThemeDark(), paint.getAlpha() / 255f, false);
+                }
             }
         }
 

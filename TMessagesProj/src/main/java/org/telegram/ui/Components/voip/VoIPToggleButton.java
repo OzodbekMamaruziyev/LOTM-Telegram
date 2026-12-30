@@ -150,7 +150,7 @@ public class VoIPToggleButton extends FrameLayout {
         float cy = dp(diameter) / 2f;
         float radius = dp(diameter) / 2f;
         if (drawBackground) {
-            canvas.drawCircle(cx, cy, radius, circlePaint);
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(canvas, cx, cy, radius, circlePaint.getColor(), 1f, pressedScale < 0.98f);
         }
         if (rippleDrawable == null) {
             rippleDrawable = Theme.createSimpleSelectorCircleDrawable(dp(diameter), 0, Color.BLACK);

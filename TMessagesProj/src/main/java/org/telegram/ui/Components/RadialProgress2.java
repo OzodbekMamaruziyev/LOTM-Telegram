@@ -466,11 +466,31 @@ public class RadialProgress2 {
                 miniDrawCanvas.drawCircle(centerX, centerY, circleRadius, circlePaint);
             } else {
                 if (currentIcon != MediaActionDrawable.ICON_NONE || wholeAlpha != 0) {
-                    if (backgroundStroke != 0) {
-                        canvas.drawCircle(centerX, centerY, (circleRadius - AndroidUtilities.dp(3.5f)), circlePaint);
-                    } else {
-                        canvas.drawCircle(centerX, centerY, circleRadius, circlePaint);
+                    final float orbRadius = backgroundStroke != 0 ? (circleRadius - AndroidUtilities.dp(3.5f)) : circleRadius;
+                    final float orbAlpha = (circlePaint.getAlpha() / 255f);
+                    if (currentIcon == MediaActionDrawable.ICON_PAUSE && parent != null && orbRadius > AndroidUtilities.dp(10) && orbAlpha > 0.05f) {
+                        float pulseP = (android.os.SystemClock.uptimeMillis() % 1400L) / 1400f;
+                        org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                            canvas,
+                            centerX,
+                            centerY,
+                            orbRadius * 1.65f,
+                            pulseP,
+                            circlePaint.getColor(),
+                            Theme.isCurrentThemeDark(),
+                            orbAlpha * 0.85f
+                        );
+                        parent.invalidate();
                     }
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(
+                        canvas,
+                        centerX,
+                        centerY,
+                        orbRadius,
+                        circlePaint.getColor(),
+                        orbAlpha,
+                        isPressed
+                    );
                 }
             }
         }

@@ -240,16 +240,38 @@ fun FloatingBottomNavBar(
                     val pointerId = down.id
                     var totalDx = 0f
                     var lastX = down.position.x
+                    var longPressTriggered = false
+                    val longPressSlop = viewConfig.touchSlop * 0.6f
+                    val longPressJob = scope.launch {
+                        delay(500L)
+                        if (!dragged && isPressed && totalDx < longPressSlop) {
+                            longPressTriggered = true
+                            isPressed = false
+                            isDragging = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onTabLongPressed(initialTab)
+                        }
+                    }
+
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                         if (!change.pressed) {
                             change.consume()
+                            longPressJob.cancel()
                             break
+                        }
+                        if (longPressTriggered) {
+                            change.consume()
+                            continue
                         }
                         val dx = change.positionChange().x
                         totalDx += abs(dx)
                         lastX = change.position.x
+
+                        if (totalDx > longPressSlop) {
+                            longPressJob.cancel()
+                        }
 
                         if (!dragged && totalDx > viewConfig.touchSlop) {
                             dragged = true
@@ -271,6 +293,13 @@ fun FloatingBottomNavBar(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
                         }
+                    }
+
+                    longPressJob.cancel()
+                    if (longPressTriggered) {
+                        isDragging = false
+                        isPressed = false
+                        return@awaitEachGesture
                     }
 
                     val finalTab = if (dragged) {

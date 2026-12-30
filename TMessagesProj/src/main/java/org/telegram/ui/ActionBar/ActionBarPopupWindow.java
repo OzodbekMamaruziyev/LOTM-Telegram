@@ -532,6 +532,16 @@ public class ActionBarPopupWindow extends PopupWindow {
                     }
                     backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
                     backgroundDrawable.draw(canvas);
+                    AndroidUtilities.rectTmp.set(AndroidUtilities.rectTmp2);
+                    AndroidUtilities.rectTmp.inset(bgPaddings.left, bgPaddings.top);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas,
+                        AndroidUtilities.rectTmp,
+                        dp(12),
+                        Theme.isCurrentThemeDark(),
+                        0.72f,
+                        false
+                    );
                     if (clipChildren) {
                         AndroidUtilities.rectTmp2.left += bgPaddings.left;
                         AndroidUtilities.rectTmp2.top += bgPaddings.top;

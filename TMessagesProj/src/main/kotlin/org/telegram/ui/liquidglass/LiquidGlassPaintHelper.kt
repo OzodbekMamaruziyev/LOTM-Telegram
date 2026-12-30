@@ -21,17 +21,185 @@ import kotlin.math.sin
  */
 object LiquidGlassPaintHelper {
 
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
+    private val fillPaint by lazy(LazyThreadSafetyMode.NONE) { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private val sheenPaint by lazy(LazyThreadSafetyMode.NONE) { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private val glowPaint by lazy(LazyThreadSafetyMode.NONE) { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private val shadowPaint by lazy(LazyThreadSafetyMode.NONE) { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private val rimPaint by lazy(LazyThreadSafetyMode.NONE) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
     }
-    private val clipPath = Path()
-    private val tmpRect = RectF()
-    private val thumbRect = RectF()
-    private val rimRect = RectF()
+    private val rippleStrokePaint by lazy(LazyThreadSafetyMode.NONE) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+    }
+    private val clipPath by lazy(LazyThreadSafetyMode.NONE) { Path() }
+    private val edgePath by lazy(LazyThreadSafetyMode.NONE) { Path() }
+    private val tmpRect by lazy(LazyThreadSafetyMode.NONE) { RectF() }
+    private val thumbRect by lazy(LazyThreadSafetyMode.NONE) { RectF() }
+    private val rimRect by lazy(LazyThreadSafetyMode.NONE) { RectF() }
+
+    @JvmStatic
+    @JvmOverloads
+    internal fun computeRippleProgress(elapsedMs: Long, durationMs: Long = 520L): Float {
+        if (elapsedMs < 0L || durationMs <= 0L) return 0f
+        return (elapsedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun drawWaterTouchRipple(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        maxRadius: Float,
+        progress: Float,
+        accentColor: Int,
+        isDark: Boolean,
+        alphaMultiplier: Float = 1f
+    ) {
+        if (maxRadius <= 1f || progress <= 0f || progress >= 1f || alphaMultiplier <= 0.01f) return
+        val p = progress.coerceIn(0f, 1f)
+        val aMult = alphaMultiplier.coerceIn(0f, 1f)
+        val easeOut = 1f - (1f - p) * (1f - p) * (1f - p)
+        val fade = ((1f - p) * (1f - p * 0.35f)).coerceIn(0f, 1f) * aMult
+
+        val cyanTint = ColorUtils.blendARGB(accentColor, Color(0xFF8EE8FF), if (isDark) 0.58f else 0.42f)
+        val crestWhite = Color.WHITE
+
+        // Soft expanding radial highlight wash from touch origin
+        val washR = maxRadius * (0.20f + 0.85f * easeOut)
+        val washA = ((if (isDark) 62 else 46) * fade).toInt().coerceIn(0, 255)
+        if (washA > 1) {
+            glowPaint.shader = RadialGradient(
+                cx, cy, washR.coerceAtLeast(1f),
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(crestWhite, (washA * 0.9f).toInt()),
+                    ColorUtils.setAlphaComponent(cyanTint, (washA * 0.55f).toInt()),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.58f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            glowPaint.alpha = 255
+            canvas.drawCircle(cx, cy, washR, glowPaint)
+            glowPaint.shader = null
+        }
+
+        // Two concentric translucent caustic water rings + subtle chromatic cyan wake
+        val ring1R = maxRadius * (0.08f + 0.92f * easeOut)
+        val ring1Stroke = (maxRadius * 0.09f).coerceIn(2.0f, 7.5f) * (1f - p * 0.5f)
+        val ring1Alpha = ((if (isDark) 175 else 150) * fade).toInt().coerceIn(0, 255)
+        if (ring1Alpha > 1) {
+            // Outer cyan chromatic wake
+            rippleStrokePaint.strokeWidth = ring1Stroke * 1.45f
+            rippleStrokePaint.shader = null
+            rippleStrokePaint.color = ColorUtils.setAlphaComponent(cyanTint, (ring1Alpha * 0.48f).toInt())
+            canvas.drawCircle(cx, cy, (ring1R + ring1Stroke * 0.65f).coerceAtLeast(1f), rippleStrokePaint)
+
+            // Crisp bright primary caustic crest
+            rippleStrokePaint.strokeWidth = ring1Stroke
+            rippleStrokePaint.color = ColorUtils.setAlphaComponent(crestWhite, ring1Alpha)
+            canvas.drawCircle(cx, cy, ring1R.coerceAtLeast(1f), rippleStrokePaint)
+        }
+
+        // Trailing secondary concentric ripple
+        val p2 = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
+        if (p2 > 0f && p2 < 1f) {
+            val ease2 = 1f - (1f - p2) * (1f - p2)
+            val fade2 = (1f - p2) * (1f - p2 * 0.25f) * aMult
+            val ring2R = maxRadius * (0.05f + 0.78f * ease2)
+            val ring2Stroke = (maxRadius * 0.055f).coerceIn(1.2f, 4.5f) * (1f - p2 * 0.45f)
+            val ring2Alpha = ((if (isDark) 120 else 98) * fade2).toInt().coerceIn(0, 255)
+            if (ring2Alpha > 1) {
+                rippleStrokePaint.strokeWidth = ring2Stroke
+                rippleStrokePaint.color = ColorUtils.setAlphaComponent(
+                    ColorUtils.blendARGB(crestWhite, cyanTint, 0.35f),
+                    ring2Alpha
+                )
+                canvas.drawCircle(cx, cy, ring2R.coerceAtLeast(1f), rippleStrokePaint)
+            }
+        }
+    }
+
+    @JvmStatic
+    fun drawTopGlassEdge(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        cornerRadiusPx: Float,
+        isDark: Boolean,
+        alphaMultiplier: Float
+    ) {
+        val w = right - left
+        if (w <= 4f || alphaMultiplier <= 0.01f) return
+        val a = alphaMultiplier.coerceIn(0f, 1f)
+        val r = cornerRadiusPx.coerceIn(0f, w * 0.25f)
+        val sheenH = (r * 0.85f).coerceIn(12f, 36f)
+
+        // Soft upper liquid sheen band hugging the top edge
+        val sheenTopA = ((if (isDark) 52 else 84) * a).toInt().coerceIn(0, 255)
+        sheenPaint.shader = LinearGradient(
+            left, top, left, top + sheenH,
+            intArrayOf(
+                Color.argb(sheenTopA, 255, 255, 255),
+                Color.argb((sheenTopA * 0.18f).toInt(), 255, 255, 255),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        sheenPaint.alpha = 255
+        clipPath.reset()
+        tmpRect.set(left, top, right, top + sheenH + r)
+        clipPath.addRoundRect(
+            tmpRect,
+            floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f),
+            Path.Direction.CW
+        )
+        canvas.save()
+        canvas.clipPath(clipPath)
+        canvas.drawRect(left, top, right, top + sheenH, sheenPaint)
+        canvas.restore()
+        sheenPaint.shader = null
+
+        // Crisp curved specular top rim stroke with horizontal fade at the edges
+        val strokeW = (if (isDark) 1.6f else 1.85f)
+        val halfS = strokeW * 0.5f
+        val y = top + halfS
+        edgePath.reset()
+        if (r > 1f) {
+            tmpRect.set(left + halfS, y, left + r * 2f - halfS, top + r * 2f - halfS)
+            edgePath.arcTo(tmpRect, 180f, 90f, true)
+            edgePath.lineTo(right - r, y)
+            tmpRect.set(right - r * 2f + halfS, y, right - halfS, top + r * 2f - halfS)
+            edgePath.arcTo(tmpRect, 270f, 90f, false)
+        } else {
+            edgePath.moveTo(left + halfS, y)
+            edgePath.lineTo(right - halfS, y)
+        }
+        val midRimA = ((if (isDark) 168 else 224) * a).toInt().coerceIn(0, 255)
+        val sideRimA = ((if (isDark) 28 else 48) * a).toInt().coerceIn(0, 255)
+        rimPaint.strokeWidth = strokeW
+        rimPaint.shader = LinearGradient(
+            left, y, right, y,
+            intArrayOf(
+                Color.argb(sideRimA, 255, 255, 255),
+                Color.argb(midRimA, 255, 255, 255),
+                Color.argb(midRimA, 255, 255, 255),
+                Color.argb(sideRimA, 255, 255, 255)
+            ),
+            floatArrayOf(0f, 0.22f, 0.78f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        rimPaint.alpha = 255
+        canvas.drawPath(edgePath, rimPaint)
+        rimPaint.shader = null
+    }
 
     @JvmStatic
     fun drawGlassRoundRect(

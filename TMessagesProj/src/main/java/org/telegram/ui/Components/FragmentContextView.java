@@ -2682,6 +2682,10 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             invalidate();
         }
         super.dispatchDraw(canvas);
+        if (getMeasuredWidth() > dp(12) && getMeasuredHeight() > dp(12)) {
+            AndroidUtilities.rectTmp.set(dp(2), 0, getMeasuredWidth() - dp(2), getMeasuredHeight());
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, AndroidUtilities.rectTmp, dp(8), Theme.isCurrentThemeDark(), 0.45f, false);
+        }
 
         if (currentStyle == STYLE_AUDIO_PLAYER) {
             MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();

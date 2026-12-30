@@ -1309,6 +1309,8 @@ public class Bulletin {
                     canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), alpha, Canvas.ALL_SAVE_FLAG);
                 }
                 background.draw(canvas);
+                AndroidUtilities.rectTmp.set(background.getBounds());
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, AndroidUtilities.rectTmp, dp(12), true, 0.85f, false);
                 super.dispatchDraw(canvas);
                 if (clip) {
                     if (clipPaint == null) {
@@ -1337,6 +1339,8 @@ public class Bulletin {
                 invalidate();
             } else {
                 background.draw(canvas);
+                AndroidUtilities.rectTmp.set(background.getBounds());
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, AndroidUtilities.rectTmp, dp(12), true, (alpha / 255f) * 0.85f, false);
                 super.dispatchDraw(canvas);
             }
         }

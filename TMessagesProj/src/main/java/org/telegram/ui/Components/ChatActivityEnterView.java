@@ -4068,6 +4068,22 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 return super.drawChild(canvas, child, drawingTime);
             }
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                super.dispatchDraw(canvas);
+                if (getWidth() > dp(24) && getHeight() > dp(24)) {
+                    AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas,
+                        AndroidUtilities.rectTmp,
+                        dp(22),
+                        Theme.isCurrentThemeDark(),
+                        0.48f,
+                        false
+                    );
+                }
+            }
         };
         frameLayout.setClipChildren(false);
         textFieldContainer.addView(frameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, DEFAULT_HEIGHT, 0));

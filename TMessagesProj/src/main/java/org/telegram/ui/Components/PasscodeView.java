@@ -158,6 +158,7 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
                 textView.setGravity(Gravity.CENTER);
                 textView.setAlpha(0);
                 textView.setText(DOT);
+                textView.setShadowLayer(AndroidUtilities.dp(4), 0, 0, 0xCC99E0FF);
                 textView.setPivotX(AndroidUtilities.dp(25));
                 textView.setPivotY(AndroidUtilities.dp(25));
                 addView(textView, LayoutHelper.createFrame(50, 50, Gravity.TOP | Gravity.LEFT));
@@ -1023,13 +1024,51 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
 
     /** The blurred background with the QR glass's sheen and rim over it (the rim reaches ~2dp past the bounds). */
     private static class QrGlassButton extends Drawable implements Drawable.Callback {
+        private static final long RIPPLE_DURATION_MS = 520L;
         private final Drawable blur;
         private final RectF bounds = new RectF();
+        private final android.graphics.Path clipPath = new android.graphics.Path();
         private int alpha = 255;
+        private boolean isPressedState;
+        private float hotspotX = Float.NaN;
+        private float hotspotY = Float.NaN;
+        private long tapStartMs = 0L;
 
         QrGlassButton(Drawable blur) {
             this.blur = blur;
             blur.setCallback(this);
+        }
+
+        @Override
+        public boolean isStateful() {
+            return true;
+        }
+
+        @Override
+        public void setHotspot(float x, float y) {
+            hotspotX = x;
+            hotspotY = y;
+            super.setHotspot(x, y);
+        }
+
+        @Override
+        protected boolean onStateChange(@NonNull int[] state) {
+            boolean pressed = false;
+            for (int s : state) {
+                if (s == android.R.attr.state_pressed) {
+                    pressed = true;
+                    break;
+                }
+            }
+            if (pressed != isPressedState) {
+                if (!isPressedState && pressed) {
+                    tapStartMs = SystemClock.uptimeMillis();
+                }
+                isPressedState = pressed;
+                invalidateSelf();
+                return true;
+            }
+            return false;
         }
 
         @Override
@@ -1045,6 +1084,24 @@ public class PasscodeView extends FrameLayout implements NotificationCenter.Noti
             final float a = alpha / 255f;
             QrGlass.drawSheenRound(canvas, bounds, radius, false, a);
             QrGlass.drawRim(canvas, bounds, radius, QrGlass.RIM_BIG, a);
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, bounds, radius, true, a * 0.72f, isPressedState);
+            if (tapStartMs > 0L) {
+                long elapsed = SystemClock.uptimeMillis() - tapStartMs;
+                if (elapsed >= 0L && elapsed < RIPPLE_DURATION_MS) {
+                    float progress = elapsed / (float) RIPPLE_DURATION_MS;
+                    float cx = (!Float.isNaN(hotspotX) && bounds.contains(hotspotX, bounds.centerY())) ? hotspotX : bounds.centerX();
+                    float cy = (!Float.isNaN(hotspotY) && bounds.contains(bounds.centerX(), hotspotY)) ? hotspotY : bounds.centerY();
+                    clipPath.reset();
+                    clipPath.addCircle(bounds.centerX(), bounds.centerY(), radius, android.graphics.Path.Direction.CW);
+                    canvas.save();
+                    canvas.clipPath(clipPath);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(canvas, cx, cy, radius * 1.45f, progress, 0xFF7FD9FF, true, a);
+                    canvas.restore();
+                    invalidateSelf();
+                } else if (elapsed >= RIPPLE_DURATION_MS) {
+                    tapStartMs = 0L;
+                }
+            }
         }
 
         @Override

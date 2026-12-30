@@ -323,6 +323,7 @@ public class PullForegroundDrawable {
                 rectF.set(startPadding, cell.getHeight() - visibleHeight + smallMargin - overscroll, startPadding + diameter, cell.getHeight() - smallMargin);
             }
             canvas.drawRoundRect(rectF, radius, radius, paintSecondary);
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, rectF, radius, Theme.isCurrentThemeDark(), (1f - outProgressHalf) * startPullProgress, false);
         }
 
         if (header) {
@@ -334,8 +335,30 @@ public class PullForegroundDrawable {
             smallCircleY -= (cell.getMeasuredHeight() - AndroidUtilities.dp(41)) * outProgress;
         }
         if (outProgress == 0f || isTopic) {
-            paintWhite.setAlpha((int) (startPullProgress * 255 * (1f - outProgress)));
-            canvas.drawCircle(smallCircleX, smallCircleY, radius, paintWhite);
+            float orbAlpha = startPullProgress * (1f - outProgress);
+            if (pullProgress > 0.35f && outProgress < 0.5f) {
+                float tensionProgress = Math.max(0.02f, Math.min(0.96f, (pullProgress - 0.35f) / 0.65f));
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                    canvas,
+                    smallCircleX,
+                    smallCircleY,
+                    radius * 2.15f,
+                    tensionProgress,
+                    animateToColorize ? paintBackgroundAccent.getColor() : Theme.getColor(backgroundColorKey),
+                    Theme.isCurrentThemeDark(),
+                    (1f - outProgress * 2f) * 0.85f
+                );
+            }
+            paintWhite.setAlpha((int) (orbAlpha * 255));
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(
+                canvas,
+                smallCircleX,
+                smallCircleY,
+                radius,
+                paintWhite.getColor(),
+                orbAlpha,
+                pullProgress > 0.78f
+            );
 
             int ih = arrowDrawable.getIntrinsicHeight();
             int iw = arrowDrawable.getIntrinsicWidth();

@@ -1383,6 +1383,22 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
+                if (containerView != null && containerView.getVisibility() == View.VISIBLE && containerView.getWidth() > dp(32)) {
+                    float sheetTop = containerView.getTop() + containerView.getTranslationY() + backgroundPaddingTop;
+                    float sheetLeft = containerView.getLeft() + backgroundPaddingLeft;
+                    float sheetRight = containerView.getRight() - backgroundPaddingLeft;
+                    if (sheetRight > sheetLeft + dp(24) && sheetTop >= -dp(24) && sheetTop < getHeight()) {
+                        org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawTopGlassEdge(
+                            canvas,
+                            sheetLeft,
+                            sheetTop,
+                            sheetRight,
+                            dp(16),
+                            Theme.isCurrentThemeDark(),
+                            containerView.getAlpha() * 0.88f
+                        );
+                    }
+                }
             }
 
             @Override

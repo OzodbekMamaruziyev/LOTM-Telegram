@@ -1647,9 +1647,9 @@ public class FilterTabsView extends FrameLayout {
             final float add = additionalTabWidth / 2f;
 
             final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            selectorDrawable.setBounds((int) (indicatorX - dp(TAB_INTERNAL_PADDING) - add), y, (int) (indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add), y + dp(28));
-            selectorDrawable.setAlpha(31);
-            selectorDrawable.draw(canvas);
+            AndroidUtilities.rectTmp.set(indicatorX - dp(TAB_INTERNAL_PADDING) - add, y, indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add, y + dp(28));
+            final int baseTabColor = ColorUtils.setAlphaComponent(Theme.getColor(tabLineColorKey, resourcesProvider), 64);
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassRoundRect(canvas, AndroidUtilities.rectTmp, dp(14), baseTabColor, 1f, false, true);
             canvas.restore();
         }
     }

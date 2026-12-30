@@ -6069,6 +6069,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawTopGlassEdge(
+                    canvas,
+                    0,
+                    0,
+                    getMeasuredWidth(),
+                    0f,
+                    true,
+                    0.85f
+                );
             }
         };
         bottomLayout.setBackgroundColor(0x7f000000);

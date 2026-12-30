@@ -14,7 +14,9 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.graphics.ColorUtils
+import kotlin.math.hypot
 
 /**
  * Universal iOS 26/27 Liquid Glass Drawable for Telegram's View-based buttons, pills, and FABs.
@@ -86,6 +88,10 @@ class LiquidGlassButtonDrawable private constructor(
     }
 
     private var isPressedState = false
+    private var hotspotX = Float.NaN
+    private var hotspotY = Float.NaN
+    private var rippleStartMs = 0L
+    private val rippleDurationMs = 520L
     private var alphaOverride = 255
     private var agslAllowed = true
     private var cachedWidth = -1f
@@ -135,6 +141,12 @@ class LiquidGlassButtonDrawable private constructor(
 
     override fun isStateful(): Boolean = true
 
+    override fun setHotspot(x: Float, y: Float) {
+        hotspotX = x
+        hotspotY = y
+        super.setHotspot(x, y)
+    }
+
     override fun onStateChange(state: IntArray): Boolean {
         var pressed = false
         for (s in state) {
@@ -144,6 +156,9 @@ class LiquidGlassButtonDrawable private constructor(
             }
         }
         if (pressed != isPressedState) {
+            if (!isPressedState && pressed) {
+                rippleStartMs = SystemClock.uptimeMillis()
+            }
             isPressedState = pressed
             invalidateShaderCache()
             invalidateSelf()
@@ -327,6 +342,41 @@ class LiquidGlassButtonDrawable private constructor(
             canvas.clipPath(clipPath)
             canvas.drawRect(contentRect.left, contentRect.top, contentRect.right, contentRect.top + contentRect.height() * 0.58f, sheenPaint)
             canvas.restore()
+        }
+
+        // Expanding water-glass caustic ripple from touch origin
+        val startMs = rippleStartMs
+        if (startMs > 0L) {
+            val elapsed = SystemClock.uptimeMillis() - startMs
+            if (elapsed in 0L until rippleDurationMs) {
+                val progress = LiquidGlassPaintHelper.computeRippleProgress(elapsed, rippleDurationMs)
+                val cx = if (!hotspotX.isNaN() && hotspotX in contentRect.left..contentRect.right) {
+                    hotspotX
+                } else {
+                    contentRect.centerX()
+                }
+                val cy = if (!hotspotY.isNaN() && hotspotY in contentRect.top..contentRect.bottom) {
+                    hotspotY
+                } else {
+                    contentRect.centerY()
+                }
+                val maxR = maxOf(
+                    hypot((cx - contentRect.left).toDouble(), (cy - contentRect.top).toDouble()),
+                    hypot((contentRect.right - cx).toDouble(), (cy - contentRect.top).toDouble()),
+                    hypot((cx - contentRect.left).toDouble(), (contentRect.bottom - cy).toDouble()),
+                    hypot((contentRect.right - cx).toDouble(), (contentRect.bottom - cy).toDouble())
+                ).toFloat().coerceAtLeast(minOf(contentRect.width(), contentRect.height()) * 0.5f)
+                val isDarkSurface = ColorUtils.calculateLuminance(baseColor) < 0.35
+                canvas.save()
+                canvas.clipPath(clipPath)
+                LiquidGlassPaintHelper.drawWaterTouchRipple(
+                    canvas, cx, cy, maxR, progress, baseColor, isDarkSurface, alphaOverride / 255f
+                )
+                canvas.restore()
+                invalidateSelf()
+            } else if (elapsed >= rippleDurationMs) {
+                rippleStartMs = 0L
+            }
         }
 
         // Razor-crisp vertical-gradient specular outer rim stroke
