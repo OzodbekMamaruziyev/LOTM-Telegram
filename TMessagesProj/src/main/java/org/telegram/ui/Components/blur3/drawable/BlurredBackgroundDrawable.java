@@ -839,6 +839,10 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawTopGlassEdge(
                     canvas, r.left, r.top, r.right, boundProps.radii[0], dark, a * 0.78f
                 );
+            } else if (!boundProps.radiiAreSame) {
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassPathOverlay(
+                    canvas, boundProps.path, r, dark, a * 0.56f
+                );
             } else {
                 org.telegram.messenger.AndroidUtilities.rectTmp.set(r);
                 org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(

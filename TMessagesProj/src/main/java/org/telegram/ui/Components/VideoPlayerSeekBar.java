@@ -70,6 +70,7 @@ public class VideoPlayerSeekBar {
     private float bufferedAnimationValue = 1f;
     private float bufferedProgress;
     private float currentRadius;
+    private float pressedDropProgress;
     private long lastUpdateTime;
     private View parentView;
 
@@ -115,7 +116,7 @@ public class VideoPlayerSeekBar {
                     if (thumbX < 0) {
                         thumbX = 0;
                     } else if (thumbX > width - thumbWidth) {
-                        thumbX = thumbWidth - width;
+                        thumbX = width - thumbWidth;
                     }
                     animatedThumbX = thumbX;
                 }
@@ -405,11 +406,12 @@ public class VideoPlayerSeekBar {
         }
 
         int newRad = AndroidUtilities.dp(pressed ? 8 : 6);
-        if (currentRadius != newRad) {
+        float targetDrop = pressed ? 1f : 0f;
+        if (currentRadius != newRad || pressedDropProgress != targetDrop) {
             long newUpdateTime = SystemClock.elapsedRealtime();
             long dt = newUpdateTime - lastUpdateTime;
             lastUpdateTime = newUpdateTime;
-            if (dt > 18) {
+            if (dt > 18 || dt < 0) {
                 dt = 16;
             }
             if (currentRadius < newRad) {
@@ -417,17 +419,23 @@ public class VideoPlayerSeekBar {
                 if (currentRadius > newRad) {
                     currentRadius = newRad;
                 }
-            } else {
+            } else if (currentRadius > newRad) {
                 currentRadius -= AndroidUtilities.dp(1) * (dt / 60.0f);
                 if (currentRadius < newRad) {
                     currentRadius = newRad;
                 }
+            }
+            if (pressedDropProgress < targetDrop) {
+                pressedDropProgress = Math.min(targetDrop, pressedDropProgress + dt / 150.0f);
+            } else if (pressedDropProgress > targetDrop) {
+                pressedDropProgress = Math.max(targetDrop, pressedDropProgress - dt / 210.0f);
             }
             if (parentView != null) {
                 parentView.invalidate();
             }
         }
         final float circleRadius = AndroidUtilities.lerp(currentRadius, 0, transitionProgress);
+        final boolean useGlassDrop = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
 
         if (loopBack > 0) {
             float wasLeft = rect.left;
@@ -443,9 +451,16 @@ public class VideoPlayerSeekBar {
 
             rect.left = wasLeft;
 
-            setPaintColor(ColorUtils.blendARGB(circleColor, getProgress() == 0 ? Color.TRANSPARENT : smallLineColor, transitionProgress), 1f - transitionProgress);
+            final int loopColor = ColorUtils.blendARGB(circleColor, getProgress() == 0 ? Color.TRANSPARENT : smallLineColor, transitionProgress);
             float wasRight = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f + loopBackWasThumbX, (parentView.getWidth() - horizontalPadding * 2f) * (loopBackWasThumbX / (float) (width - thumbWidth)), transitionProgress);
-            canvas.drawCircle(wasRight, rect.centerY(), circleRadius * loopBack, paint);
+            if (useGlassDrop && circleRadius * loopBack > 0.5f) {
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterDropLensThumb(
+                    canvas, wasRight, rect.centerY(), circleRadius * loopBack, pressedDropProgress, loopColor, 1f - transitionProgress, AndroidUtilities.density
+                );
+            } else {
+                setPaintColor(loopColor, 1f - transitionProgress);
+                canvas.drawCircle(wasRight, rect.centerY(), circleRadius * loopBack, paint);
+            }
         }
 
         // progress
@@ -458,9 +473,17 @@ public class VideoPlayerSeekBar {
         setPaintColor(ColorUtils.blendARGB(progressColor, smallLineColor, transitionProgress), 1f);
         drawProgressBar(canvas, rect, paint);
 
-        // circle
-        setPaintColor(ColorUtils.blendARGB(circleColor, getProgress() == 0 ? Color.TRANSPARENT : smallLineColor, transitionProgress), 1f - transitionProgress);
-        canvas.drawCircle(rect.right, rect.centerY(), circleRadius * (1f - loopBack), paint);
+        // circle / crystal water-drop lens thumb
+        final int thumbColor = ColorUtils.blendARGB(circleColor, getProgress() == 0 ? Color.TRANSPARENT : smallLineColor, transitionProgress);
+        final float thumbR = circleRadius * (1f - loopBack);
+        if (useGlassDrop && thumbR > 0.5f) {
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterDropLensThumb(
+                canvas, rect.right, rect.centerY(), thumbR, pressedDropProgress, thumbColor, 1f - transitionProgress, AndroidUtilities.density
+            );
+        } else {
+            setPaintColor(thumbColor, 1f - transitionProgress);
+            canvas.drawCircle(rect.right, rect.centerY(), thumbR, paint);
+        }
 
         drawTimestampLabel(canvas);
     }

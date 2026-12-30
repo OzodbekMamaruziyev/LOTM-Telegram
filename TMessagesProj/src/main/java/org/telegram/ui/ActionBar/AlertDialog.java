@@ -711,10 +711,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             if (drawBackground && !blurredBackground) {
                 shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
                 float clipTop = backgroundPaddings.top;
-                final int savedShadowAlpha = shadowDrawable.getAlpha();
-                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
-                    shadowDrawable.setAlpha(org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(255));
-                }
+                final int popupAlpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    ? org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(255)
+                    : 255;
+                final int layerSave = popupAlpha < 255
+                    ? canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), popupAlpha)
+                    : -1;
                 if (topView != null && notDrawBackgroundOnTopView) {
                     clipTop = topView.getBottom();
                     canvas.save();
@@ -724,7 +726,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 } else {
                     shadowDrawable.draw(canvas);
                 }
-                shadowDrawable.setAlpha(savedShadowAlpha);
+                if (layerSave != -1) {
+                    canvas.restoreToCount(layerSave);
+                }
                 AndroidUtilities.rectTmp.set(
                     backgroundPaddings.left,
                     clipTop,

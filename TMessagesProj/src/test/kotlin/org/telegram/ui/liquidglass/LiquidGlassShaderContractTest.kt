@@ -336,4 +336,37 @@ class LiquidGlassShaderContractTest {
             assertTrue("$name must render specular catchlights", src.contains("specKey") && src.contains("specKick") && src.contains("fresnel"))
         }
     }
+
+    @Test
+    fun viewLensSquashZeroAndSymmetric() {
+        val rest = LiquidGlassViewLens.computeViewLensSquash(0f)
+        assertEquals(1f, rest.scaleX, 1e-4f)
+        assertEquals(1f, rest.scaleY, 1e-4f)
+
+        val pos = LiquidGlassViewLens.computeViewLensSquash(0.8f)
+        val neg = LiquidGlassViewLens.computeViewLensSquash(-0.8f)
+        assertEquals(pos.scaleX, neg.scaleX, 1e-4f)
+        assertEquals(pos.scaleY, neg.scaleY, 1e-4f)
+        assertTrue("Expected X stretch > 1, got ${pos.scaleX}", pos.scaleX > 1f)
+        assertTrue("Expected Y squash < 1, got ${pos.scaleY}", pos.scaleY < 1f)
+    }
+
+    @Test
+    fun switchDropletAlphaClearsOnLift() {
+        val a0 = LiquidGlassViewLens.computeSwitchDropletAlpha(0f)
+        val a5 = LiquidGlassViewLens.computeSwitchDropletAlpha(0.5f)
+        val a1 = LiquidGlassViewLens.computeSwitchDropletAlpha(1f)
+        assertTrue("Resting droplet should be pearly (> 0.70), got $a0", a0 > 0.70f)
+        assertTrue("Lifted droplet should be crystal-clear (<= 0.10), got $a1", a1 <= 0.10f)
+        assertTrue("Droplet alpha must strictly decrease with lift", a0 > a5 && a5 > a1)
+    }
+
+    @Test
+    fun viewLensHardwareAgslGuard() {
+        assertEquals(false, LiquidGlassViewLens.shouldUseHardwareAgslLens(sdkInt = 32, isHardwareAccelerated = true, glassEnabled = true))
+        assertEquals(false, LiquidGlassViewLens.shouldUseHardwareAgslLens(sdkInt = 33, isHardwareAccelerated = false, glassEnabled = true))
+        assertEquals(false, LiquidGlassViewLens.shouldUseHardwareAgslLens(sdkInt = 34, isHardwareAccelerated = true, glassEnabled = false))
+        assertEquals(true, LiquidGlassViewLens.shouldUseHardwareAgslLens(sdkInt = 33, isHardwareAccelerated = true, glassEnabled = true))
+        assertEquals(true, LiquidGlassViewLens.shouldUseHardwareAgslLens(sdkInt = 35, isHardwareAccelerated = true, glassEnabled = true))
+    }
 }

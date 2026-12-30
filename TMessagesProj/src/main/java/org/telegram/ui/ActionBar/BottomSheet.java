@@ -253,13 +253,16 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         @Override
         public void draw(@NonNull Canvas canvas) {
             if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
-                final int prevAlpha = getAlpha();
-                setAlpha(org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(prevAlpha));
-                super.draw(canvas);
-                setAlpha(prevAlpha);
-            } else {
-                super.draw(canvas);
+                final int popupAlpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(255);
+                if (popupAlpha < 255) {
+                    final Rect b = getBounds();
+                    final int sc = canvas.saveLayerAlpha(b.left, b.top, b.right, b.bottom, popupAlpha);
+                    super.draw(canvas);
+                    canvas.restoreToCount(sc);
+                    return;
+                }
             }
+            super.draw(canvas);
         }
     }
     protected int backgroundPaddingTop;

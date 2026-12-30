@@ -544,20 +544,21 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         return contentView;
     }
 
+    private final int[] tmpBackdropComposeLoc = new int[2];
+    private final int[] tmpBackdropContentLoc = new int[2];
+
     private void drawLiquidGlassBackdrop(Canvas canvas, int width, int height, float originX, float dockTopPx) {
         if (isCapturingBackdrop || contentView == null || liquidGlassComposeView == null) {
             return;
         }
         isCapturingBackdrop = true;
         try {
-            final int[] composeLoc = new int[2];
-            final int[] contentLoc = new int[2];
-            liquidGlassComposeView.getLocationInWindow(composeLoc);
-            contentView.getLocationInWindow(contentLoc);
+            liquidGlassComposeView.getLocationInWindow(tmpBackdropComposeLoc);
+            contentView.getLocationInWindow(tmpBackdropContentLoc);
 
             final float insetShift = (tabsViewWrapper != null ? (tabsViewWrapper.getPaddingLeft() - tabsViewWrapper.getPaddingRight()) * 0.5f : 0f);
             final float dx = (contentView.getWidth() - width) * 0.5f + insetShift;
-            final float dy = composeLoc[1] - contentLoc[1];
+            final float dy = tmpBackdropComposeLoc[1] - tmpBackdropContentLoc[1];
 
             canvas.drawColor(getEstBackgroundColor());
             canvas.save();

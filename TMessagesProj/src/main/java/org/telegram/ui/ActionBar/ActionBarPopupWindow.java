@@ -490,11 +490,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
                     final int targetAlpha = applyAlpha ? backAlpha : 255;
-                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
-                            && !(backgroundDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable)) {
-                        backgroundDrawable.setAlpha(org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(targetAlpha));
-                    } else {
-                        backgroundDrawable.setAlpha(targetAlpha);
+                    final int resolvedAlpha = (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                            && !(backgroundDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable))
+                        ? org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(targetAlpha)
+                        : targetAlpha;
+                    if (backgroundDrawable.getAlpha() != resolvedAlpha) {
+                        backgroundDrawable.setAlpha(resolvedAlpha);
                     }
                     if (shownFromBottom) {
                         final int height = getMeasuredHeight();

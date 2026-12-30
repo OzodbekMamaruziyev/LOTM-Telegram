@@ -597,9 +597,20 @@ public class MessageDrawable extends Drawable {
                 background.setBounds(bounds);
                 if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && alpha > 16) {
                     final int glassA = org.telegram.ui.liquidglass.LiquidGlassPreferences.computeBubbleAlpha(alpha);
-                    background.setAlpha(glassA);
-                    background.draw(canvas);
-                    background.setAlpha(alpha);
+                    if (background.getAlpha() != glassA) {
+                        final Callback savedCallback = background.getCallback();
+                        if (savedCallback != null) {
+                            background.setCallback(null);
+                        }
+                        background.setAlpha(glassA);
+                        background.draw(canvas);
+                        background.setAlpha(alpha);
+                        if (savedCallback != null) {
+                            background.setCallback(savedCallback);
+                        }
+                    } else {
+                        background.draw(canvas);
+                    }
                     AndroidUtilities.rectTmp.set(bounds.left + dp(5), bounds.top + dp(2), bounds.right - dp(5), bounds.bottom - dp(2));
                     org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
                         canvas, AndroidUtilities.rectTmp, dp(SharedConfig.bubbleRadius), Theme.isCurrentThemeDark(), (alpha / 255f) * 0.42f, false

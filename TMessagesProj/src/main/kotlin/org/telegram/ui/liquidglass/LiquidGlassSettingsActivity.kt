@@ -1,6 +1,8 @@
 package org.telegram.ui.liquidglass
 
 import android.content.Context
+import android.graphics.RectF
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,20 +45,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.telegram.messenger.R
@@ -63,6 +76,9 @@ import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.ui.ActionBar.BaseFragment
 import org.telegram.ui.ActionBar.Theme
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -736,76 +752,183 @@ private fun LiquidGlassToggle(
     isDark: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
     val progress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 420f),
         label = "toggleProgress"
     )
+    val travelLift = sin(progress.coerceIn(0f, 1f) * PI).toFloat().coerceIn(0f, 1f)
+    val isMoving = abs(progress - (if (checked) 1f else 0f)) > 0.02f
+    val targetLift = max(travelLift, if (isPressed || isMoving) 1f else 0f)
+    val lift by animateFloatAsState(
+        targetValue = targetLift,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+        label = "toggleLift"
+    )
+
+    val recordDensity = LocalDensity.current
+    val recordLayoutDirection = LocalLayoutDirection.current
+    val trackLayer = rememberGraphicsLayer()
+    val lensLayer = rememberGraphicsLayer()
+    val lensClipPath = remember { Path() }
+    val trackRectF = remember { RectF() }
+
     Box(
         modifier = Modifier
-            .size(width = 56.dp, height = 32.dp)
-            .clip(CircleShape)
+            .size(width = 58.dp, height = 34.dp)
+            .graphicsLayer { clip = false }
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null
             ) { onCheckedChange(!checked) }
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val h = size.height
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { clip = false }
+        ) {
             val w = size.width
-            val trackR = h * 0.5f
+            val h = size.height
+            if (w <= 2f || h <= 2f) return@Canvas
+            val dpr = recordDensity.density.coerceAtLeast(1f)
+            val padY = 2.dp.toPx()
+            val trackH = (h - padY * 2f).coerceAtLeast(1f)
+            val trackTop = padY
+            val trackR = trackH * 0.5f
             val offTrack = if (isDark) Color(0xFF3A4656) else Color(0xFFD0D8E2)
             val trackColor = lerpColor(offTrack, accentColor, progress)
-            drawRoundRect(
-                color = trackColor.copy(alpha = 0.90f),
-                topLeft = Offset.Zero,
-                size = size,
-                cornerRadius = CornerRadius(trackR, trackR)
-            )
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f))
-                ),
-                topLeft = Offset.Zero,
-                size = size,
-                cornerRadius = CornerRadius(trackR, trackR),
-                style = Stroke(width = 1.dp.toPx())
-            )
+            trackRectF.set(0f, trackTop, w, trackTop + trackH)
 
             val pad = 3.dp.toPx()
-            val thumbBaseH = h - pad * 2f
-            val stretch = sin(progress * PI).toFloat().coerceIn(0f, 1f)
-            val thumbW = thumbBaseH * (1f + 0.24f * stretch)
-            val travel = w - pad * 2f - thumbW
+            val thumbBaseH = (trackH - pad * 2f).coerceAtLeast(1f)
+            val thumbW = thumbBaseH * (1f + 0.34f * lift)
+            val thumbH = thumbBaseH * (1f + 0.14f * lift)
+            val travel = (w - pad * 2f - thumbW).coerceAtLeast(0f)
             val left = pad + travel * progress
-            val cx = left + thumbW * 0.5f
-            val cy = h * 0.5f
+            val top = (h - thumbH) * 0.5f
+            val lensRect = Rect(left, top, left + thumbW, top + thumbH)
+            val lensR = thumbH * 0.5f
+            val pearlAlpha = LiquidGlassViewLens.computeSwitchDropletAlpha(lift)
 
-            drawRoundRect(
-                color = Color.Black.copy(alpha = 0.22f),
-                topLeft = Offset(left, pad + 1.5.dp.toPx()),
-                size = Size(thumbW, thumbBaseH),
-                cornerRadius = CornerRadius(thumbBaseH * 0.5f)
-            )
-            drawRoundRect(
-                brush = Brush.verticalGradient(
-                    listOf(Color.White, Color(0xFFEAF2FC))
-                ),
-                topLeft = Offset(left, pad),
-                size = Size(thumbW, thumbBaseH),
-                cornerRadius = CornerRadius(thumbBaseH * 0.5f)
-            )
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.9f),
-                topLeft = Offset(left + 0.5.dp.toPx(), pad + 0.5.dp.toPx()),
-                size = Size(thumbW - 1.dp.toPx(), thumbBaseH - 1.dp.toPx()),
-                cornerRadius = CornerRadius(thumbBaseH * 0.5f),
-                style = Stroke(width = 1.dp.toPx())
-            )
+            val intSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1))
+            val isHwCanvas = drawContext.canvas.nativeCanvas.isHardwareAccelerated
+            var drawnHw = false
+            if (LiquidGlassViewLens.shouldUseHardwareAgslLens(Build.VERSION.SDK_INT, isHwCanvas, LiquidGlassPreferences.enabled)) {
+                val effect = LiquidGlassShaders.createInteractiveIndicatorEffect(
+                    lensWidthPx = lensRect.width,
+                    lensHeightPx = lensRect.height,
+                    lensOriginX = lensRect.left,
+                    lensOriginY = lensRect.top,
+                    cornerRadiusPx = lensR,
+                    dpr = dpr,
+                    glassColor = Color.Transparent,
+                    lightAngleDeg = -90f,
+                    lightIntensity = if (isDark) 0.98f else 0.92f,
+                    ambientStrength = if (isDark) 0.44f else 0.36f,
+                    saturation = if (isDark) 1.42f else 1.58f,
+                    chromaticAberration = if (isDark) 0.48f else 0.42f,
+                    glowIntensity = if (isDark) 0.68f else 0.48f,
+                    interactionIntensity = lift.coerceIn(0.65f, 1f),
+                    hasBackground = true,
+                    ambientRim = if (isDark) 0.96f else 0.86f,
+                    baseAlphaMultiplier = 1.0f,
+                    edgeAlphaMultiplier = 1.0f,
+                    rimThicknessDp = 1.35f,
+                    rimSmoothingDp = 1.5f,
+                    edgeAbsorption = if (isDark) 0.10f else 0.08f,
+                    texMinX = 0f,
+                    texMinY = 0f,
+                    texMaxX = w,
+                    texMaxY = h,
+                    visibility = 1.0f
+                )
+                if (effect != null) {
+                    drawnHw = runCatching {
+                        trackLayer.record(
+                            density = recordDensity,
+                            layoutDirection = recordLayoutDirection,
+                            size = intSize
+                        ) {
+                            LiquidGlassPaintHelper.drawLiquidGlassSwitchTrack(
+                                drawContext.canvas.nativeCanvas,
+                                trackRectF,
+                                trackColor.toArgb(),
+                                dpr
+                            )
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = (pearlAlpha * 1.15f).coerceIn(0.16f, 0.96f)),
+                                        Color(0xFFEAF2FC).copy(alpha = pearlAlpha.coerceIn(0.08f, 0.90f))
+                                    )
+                                ),
+                                topLeft = lensRect.topLeft,
+                                size = lensRect.size,
+                                cornerRadius = CornerRadius(lensR, lensR)
+                            )
+                        }
+                        lensLayer.renderEffect = effect.asComposeRenderEffect()
+                        lensLayer.record(
+                            density = recordDensity,
+                            layoutDirection = recordLayoutDirection,
+                            size = intSize
+                        ) {
+                            drawLayer(trackLayer)
+                        }
+                    }.isSuccess
+                }
+            }
+
+            if (drawnHw) {
+                LiquidGlassPaintHelper.drawLiquidGlassSwitchTrack(
+                    drawContext.canvas.nativeCanvas,
+                    trackRectF,
+                    trackColor.toArgb(),
+                    dpr
+                )
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.24f + 0.10f * lift),
+                    topLeft = Offset(lensRect.left, lensRect.top + 1.6.dp.toPx() + 0.8.dp.toPx() * lift),
+                    size = lensRect.size,
+                    cornerRadius = CornerRadius(lensR, lensR)
+                )
+                lensClipPath.rewind()
+                lensClipPath.addRoundRect(RoundRect(lensRect, CornerRadius(lensR, lensR)))
+                clipPath(lensClipPath) {
+                    drawLayer(lensLayer)
+                }
+                // Crisp outer specular rim on top of the live AGSL water-drop lens
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.95f),
+                            Color.White.copy(alpha = 0.25f),
+                            Color.White.copy(alpha = 0.72f)
+                        )
+                    ),
+                    topLeft = Offset(lensRect.left + 0.5.dp.toPx(), lensRect.top + 0.5.dp.toPx()),
+                    size = Size((lensRect.width - 1.dp.toPx()).coerceAtLeast(1f), (lensRect.height - 1.dp.toPx()).coerceAtLeast(1f)),
+                    cornerRadius = CornerRadius(lensR, lensR),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+            } else {
+                LiquidGlassPaintHelper.drawLiquidGlassSwitch(
+                    drawContext.canvas.nativeCanvas,
+                    trackRectF,
+                    lensRect.center.x,
+                    lensRect.center.y,
+                    thumbBaseH * 0.5f,
+                    trackColor.toArgb(),
+                    Color.White.toArgb(),
+                    progress,
+                    isPressed || isMoving,
+                    dpr
+                )
+            }
             @Suppress("UNUSED_VARIABLE")
-            val unusedCx = cx
-            @Suppress("UNUSED_VARIABLE")
-            val unusedCy = cy
+            val unusedTrackR = trackR
         }
     }
 }
@@ -820,6 +943,13 @@ private fun LiquidGlassSlider(
     onValueChange: (Float) -> Unit
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
+    var isDraggingThumb by remember { mutableStateOf(false) }
+    val thumbLift by animateFloatAsState(
+        targetValue = if (isDraggingThumb) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 460f),
+        label = "sliderThumbLift"
+    )
+    val density = LocalDensity.current.density
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-4f)
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
 
@@ -837,10 +967,23 @@ private fun LiquidGlassSlider(
             .height(34.dp)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             .pointerInput(enabled, valueRange) {
-                detectTapGestures { offset -> updateFromX(offset.x) }
+                detectTapGestures(
+                    onPress = { offset ->
+                        if (enabled) {
+                            isDraggingThumb = true
+                            updateFromX(offset.x)
+                            tryAwaitRelease()
+                            isDraggingThumb = false
+                        }
+                    }
+                )
             }
             .pointerInput(enabled, valueRange) {
-                detectHorizontalDragGestures { change, _ ->
+                detectHorizontalDragGestures(
+                    onDragStart = { if (enabled) isDraggingThumb = true },
+                    onDragEnd = { isDraggingThumb = false },
+                    onDragCancel = { isDraggingThumb = false }
+                ) { change, _ ->
                     change.consume()
                     updateFromX(change.position.x)
                 }
@@ -877,29 +1020,16 @@ private fun LiquidGlassSlider(
                 cap = StrokeCap.Round
             )
 
-            // 3D Crystal Orb Thumb
-            val r = 13.dp.toPx()
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.28f * alphaMult),
-                radius = r,
-                center = Offset(thumbX, cy + 2.dp.toPx())
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.White, Color(0xFFE0EEFF).copy(alpha = 0.92f * alphaMult)),
-                    center = Offset(thumbX - r * 0.25f, cy - r * 0.28f),
-                    radius = r * 1.2f
-                ),
-                radius = r,
-                center = Offset(thumbX, cy)
-            )
-            drawCircle(
-                brush = Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.95f * alphaMult), accentColor.copy(alpha = 0.45f * alphaMult))
-                ),
-                radius = r - 0.75.dp.toPx(),
-                center = Offset(thumbX, cy),
-                style = Stroke(width = 1.5.dp.toPx())
+            // 3D Crystal Water-Drop Lens Thumb
+            LiquidGlassPaintHelper.drawWaterDropLensThumb(
+                canvas = drawContext.canvas.nativeCanvas,
+                cx = thumbX,
+                cy = cy,
+                baseRadius = 11.5.dp.toPx(),
+                stretchProgress = thumbLift,
+                accentColor = accentColor.toArgb(),
+                alphaMultiplier = alphaMult,
+                density = density
             )
         }
     }

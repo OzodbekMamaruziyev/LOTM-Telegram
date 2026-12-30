@@ -473,6 +473,166 @@ object LiquidGlassPaintHelper {
     }
 
     @JvmStatic
+    fun drawWaterDropLensThumb(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        baseRadius: Float,
+        stretchProgress: Float,
+        accentColor: Int,
+        alphaMultiplier: Float,
+        density: Float
+    ) {
+        if (baseRadius <= 0.5f || alphaMultiplier <= 0.01f) return
+        val a = alphaMultiplier.coerceIn(0f, 1f)
+        val d = density.coerceAtLeast(1f)
+        val s = stretchProgress.coerceIn(0f, 1f)
+
+        if (!LiquidGlassPreferences.enabled) {
+            fillPaint.shader = null
+            fillPaint.color = ColorUtils.setAlphaComponent(accentColor, (Color.alpha(accentColor) * a).toInt().coerceIn(0, 255))
+            canvas.drawCircle(cx, cy, baseRadius, fillPaint)
+            return
+        }
+
+        val rimA = (a * LiquidGlassPreferences.effectiveSpecularStrength().coerceAtMost(1.35f)).coerceIn(0f, 1f)
+        val halfW = baseRadius * (1f + 0.55f * s)
+        val halfH = baseRadius * (1f + 0.18f * s)
+        thumbRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
+        val thumbR = halfH
+
+        // Soft floating drop shadow beneath crystal orb / water droplet
+        shadowPaint.shader = null
+        shadowPaint.color = Color.argb(((if (s > 0.1f) 92 else 74) * a).toInt().coerceIn(0, 255), 0, 0, 0)
+        tmpRect.set(thumbRect)
+        tmpRect.offset(0f, (1.2f + 1.0f * s) * d)
+        canvas.drawRoundRect(tmpRect, thumbR, thumbR, shadowPaint)
+
+        // Crystal-clear interior: turns highly transparent while scrubbing so seekbar shines through
+        val centerA = ((0.64f - 0.52f * s).coerceIn(0.08f, 0.72f) * a * 255f).toInt().coerceIn(0, 255)
+        val edgeA = ((0.88f - 0.16f * s).coerceIn(0.55f, 0.94f) * a * 255f).toInt().coerceIn(0, 255)
+        val centerCol = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(accentColor, Color.WHITE, 0.65f), centerA)
+        val midCol = ColorUtils.setAlphaComponent(ColorUtils.blendARGB(accentColor, Color(0xFFD6F4FF), 0.35f), (centerA * 0.75f).toInt().coerceIn(0, 255))
+        val edgeCol = ColorUtils.setAlphaComponent(Color.WHITE, edgeA)
+
+        fillPaint.shader = RadialGradient(
+            cx - halfW * 0.22f,
+            cy - halfH * 0.28f,
+            maxOf(halfW, halfH) * 1.15f,
+            intArrayOf(centerCol, midCol, edgeCol),
+            floatArrayOf(0f, 0.62f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        fillPaint.alpha = 255
+        canvas.drawRoundRect(thumbRect, thumbR, thumbR, fillPaint)
+        fillPaint.shader = null
+
+        // Upper curved meniscus specular crescent
+        tmpRect.set(
+            cx - halfW * 0.62f,
+            cy - halfH * 0.78f,
+            cx + halfW * 0.62f,
+            cy - halfH * 0.08f
+        )
+        sheenPaint.shader = LinearGradient(
+            cx, tmpRect.top, cx, tmpRect.bottom,
+            intArrayOf(
+                Color.argb(((205 + 40 * s) * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb(0, 255, 255, 255)
+            ),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        sheenPaint.alpha = 255
+        canvas.drawOval(tmpRect, sheenPaint)
+        sheenPaint.shader = null
+
+        // Subtle prismatic cyan/pink chromatic rim glint during scrub
+        val strokeW = (baseRadius * 0.14f).coerceIn(1.0f, 2.4f)
+        val halfS = strokeW * 0.5f
+        rimRect.set(thumbRect.left + halfS, thumbRect.top + halfS, thumbRect.right - halfS, thumbRect.bottom - halfS)
+        val rimR = (thumbR - halfS).coerceAtLeast(0.5f)
+        if (s > 0.05f) {
+            rimPaint.strokeWidth = strokeW * 1.25f
+            rimPaint.shader = LinearGradient(
+                rimRect.left, rimRect.top, rimRect.right, rimRect.bottom,
+                intArrayOf(
+                    Color.argb((130 * s * rimA).toInt().coerceIn(0, 180), 115, 228, 255),
+                    Color.argb((40 * s * rimA).toInt().coerceIn(0, 120), 255, 255, 255),
+                    Color.argb((110 * s * rimA).toInt().coerceIn(0, 160), 255, 188, 224)
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            rimPaint.alpha = 255
+            canvas.drawRoundRect(rimRect, rimR, rimR, rimPaint)
+        }
+
+        // Crisp outer specular rim
+        rimPaint.strokeWidth = strokeW
+        rimPaint.shader = LinearGradient(
+            cx, rimRect.top, cx, rimRect.bottom,
+            intArrayOf(
+                Color.argb((240 * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb((80 * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb((178 * rimA).toInt().coerceIn(0, 255), 255, 255, 255)
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        rimPaint.alpha = 255
+        canvas.drawRoundRect(rimRect, rimR, rimR, rimPaint)
+        rimPaint.shader = null
+    }
+
+    @JvmStatic
+    fun drawLiquidGlassSwitchTrack(
+        canvas: Canvas,
+        trackRect: RectF,
+        trackColor: Int,
+        density: Float
+    ) {
+        val d = density.coerceAtLeast(1f)
+        val trackR = trackRect.height() * 0.5f
+        val isDarkTrack = ColorUtils.calculateLuminance(trackColor) < 0.35
+
+        // Glassy pill track fill (subtle translucent depth)
+        val trackTop = ColorUtils.setAlphaComponent(
+            ColorUtils.blendARGB(trackColor, Color.BLACK, 0.14f),
+            Color.alpha(trackColor).coerceAtLeast(120)
+        )
+        val trackBot = ColorUtils.setAlphaComponent(
+            ColorUtils.blendARGB(trackColor, Color.WHITE, 0.12f),
+            Color.alpha(trackColor).coerceAtLeast(108)
+        )
+        fillPaint.shader = LinearGradient(
+            trackRect.left, trackRect.top, trackRect.left, trackRect.bottom,
+            intArrayOf(trackTop, trackColor, trackBot),
+            floatArrayOf(0f, 0.52f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        fillPaint.alpha = 255
+        canvas.drawRoundRect(trackRect, trackR, trackR, fillPaint)
+        fillPaint.shader = null
+
+        // Subtle recessed inner highlight bar (makes magnification/refraction unmistakable inside droplet)
+        val barH = (1.6f * d).coerceAtLeast(1.2f)
+        tmpRect.set(
+            trackRect.left + trackR * 0.55f,
+            trackRect.centerY() - barH * 0.5f,
+            trackRect.right - trackR * 0.55f,
+            trackRect.centerY() + barH * 0.5f
+        )
+        if (tmpRect.width() > 2f) {
+            fillPaint.color = Color.argb(if (isDarkTrack) 56 else 44, 255, 255, 255)
+            canvas.drawRoundRect(tmpRect, barH * 0.5f, barH * 0.5f, fillPaint)
+        }
+
+        // Subtle track inner glass bevel & rim
+        drawGlassOverlayOnly(canvas, trackRect, trackR, isDarkTrack, 0.72f, false)
+    }
+
+    @JvmStatic
     fun drawLiquidGlassSwitch(
         canvas: Canvas,
         trackRect: RectF,
@@ -487,36 +647,14 @@ object LiquidGlassPaintHelper {
     ) {
         val d = density.coerceAtLeast(1f)
         val p = progress.coerceIn(0f, 1f)
-        val trackR = trackRect.height() * 0.5f
-        val isDarkTrack = ColorUtils.calculateLuminance(trackColor) < 0.35
+        drawLiquidGlassSwitchTrack(canvas, trackRect, trackColor, d)
 
-        // Glassy pill track fill (subtle translucent depth)
-        val trackTop = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(trackColor, Color.BLACK, 0.14f),
-            Color.alpha(trackColor).coerceAtLeast(110)
-        )
-        val trackBot = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(trackColor, Color.WHITE, 0.10f),
-            Color.alpha(trackColor).coerceAtLeast(95)
-        )
-        fillPaint.shader = LinearGradient(
-            trackRect.left, trackRect.top, trackRect.left, trackRect.bottom,
-            intArrayOf(trackTop, trackColor, trackBot),
-            floatArrayOf(0f, 0.52f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        fillPaint.alpha = 255
-        canvas.drawRoundRect(trackRect, trackR, trackR, fillPaint)
-        fillPaint.shader = null
-
-        // Subtle track inner glass bevel & rim
-        drawGlassOverlayOnly(canvas, trackRect, trackR, isDarkTrack, 0.68f, false)
-
-        // Luminous stretching crystal-glass thumb capsule (widens up to +22% mid-travel or pressed)
+        // Luminous stretching crystal-clear water-drop thumb capsule (widens up to +30% mid-travel or pressed)
         val travelStretch = sin(p * PI).toFloat().coerceIn(0f, 1f)
-        val stretchFactor = 1f + 0.22f * maxOf(travelStretch, if (isPressed) 0.72f else 0f)
+        val lift = maxOf(travelStretch, if (isPressed) 0.85f else 0f)
+        val stretchFactor = 1f + 0.30f * lift
         val thumbHalfW = thumbRadius * stretchFactor
-        val thumbHalfH = thumbRadius * (if (isPressed) 1.06f else 1f)
+        val thumbHalfH = thumbRadius * (1f + 0.10f * lift)
         thumbRect.set(
             thumbCx - thumbHalfW,
             thumbCy - thumbHalfH,
@@ -527,21 +665,28 @@ object LiquidGlassPaintHelper {
 
         // Soft floating thumb shadow
         shadowPaint.shader = null
-        shadowPaint.color = Color.argb(if (isPressed) 78 else 58, 0, 0, 0)
+        shadowPaint.color = Color.argb(if (isPressed) 84 else 60, 0, 0, 0)
         tmpRect.set(thumbRect)
-        tmpRect.offset(0f, 1.35f * d)
+        tmpRect.offset(0f, (1.35f + 0.75f * lift) * d)
         canvas.drawRoundRect(tmpRect, thumbR, thumbR, shadowPaint)
 
-        // Translucent luminous white/tinted crystal thumb body
+        // Crystal droplet body: pearly at rest, transparent optical glass when pressed/traveling
+        val bodyAlpha = LiquidGlassViewLens.computeSwitchDropletAlpha(lift)
+        val topA = ((bodyAlpha * 1.15f).coerceIn(0.18f, 0.96f) * 255f).toInt()
+        val midA = ((bodyAlpha * 0.86f).coerceIn(0.06f, 0.90f) * 255f).toInt()
+        val botA = ((bodyAlpha * 1.04f).coerceIn(0.14f, 0.94f) * 255f).toInt()
         val lumThumb = ColorUtils.calculateLuminance(thumbColor)
         val thumbGlassTop = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(thumbColor, Color.WHITE, 0.35f),
-            if (isPressed) 228 else 248
+            ColorUtils.blendARGB(thumbColor, Color.WHITE, 0.42f),
+            topA
         )
-        val thumbGlassMid = ColorUtils.setAlphaComponent(thumbColor, if (isPressed) 202 else 236)
+        val thumbGlassMid = ColorUtils.setAlphaComponent(
+            ColorUtils.blendARGB(thumbColor, trackColor, 0.16f * lift),
+            midA
+        )
         val thumbGlassBot = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(thumbColor, Color(0xFFD8E4F2), if (lumThumb > 0.7) 0.22f else 0.08f),
-            if (isPressed) 216 else 242
+            ColorUtils.blendARGB(thumbColor, Color(0xFFD8E4F2), if (lumThumb > 0.7) 0.24f else 0.10f),
+            botA
         )
         fillPaint.shader = LinearGradient(
             thumbRect.left, thumbRect.top, thumbRect.left, thumbRect.bottom,
@@ -553,8 +698,29 @@ object LiquidGlassPaintHelper {
         canvas.drawRoundRect(thumbRect, thumbR, thumbR, fillPaint)
         fillPaint.shader = null
 
-        // Crisp specular crescent + rim on thumb
-        drawGlassOverlayOnly(canvas, thumbRect, thumbR, false, if (isPressed) 1f else 0.92f, isPressed)
+        // Inner refracted tint ring + prismatic edge glint when lifted
+        if (lift > 0.05f) {
+            val inset = (1.1f * d).coerceAtMost(thumbHalfH * 0.28f)
+            rimRect.set(thumbRect.left + inset, thumbRect.top + inset, thumbRect.right - inset, thumbRect.bottom - inset)
+            val ir = (thumbR - inset).coerceAtLeast(0.5f)
+            rimPaint.strokeWidth = (1.2f * d).coerceAtMost(2.2f)
+            rimPaint.shader = LinearGradient(
+                rimRect.left, rimRect.top, rimRect.right, rimRect.bottom,
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(Color(0xFF8EE8FF), (145 * lift).toInt().coerceIn(0, 180)),
+                    ColorUtils.setAlphaComponent(trackColor, (125 * lift).toInt().coerceIn(0, 160)),
+                    ColorUtils.setAlphaComponent(Color(0xFFFFC8E4), (120 * lift).toInt().coerceIn(0, 160))
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            rimPaint.alpha = 255
+            canvas.drawRoundRect(rimRect, ir, ir, rimPaint)
+            rimPaint.shader = null
+        }
+
+        // Crisp specular crescent + rim on droplet
+        drawGlassOverlayOnly(canvas, thumbRect, thumbR, false, if (lift > 0.1f) 1f else 0.92f, isPressed || lift > 0.25f)
     }
 
     // Small helper so Kotlin compiles cleanly without Compose Color import

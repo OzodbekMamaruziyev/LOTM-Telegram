@@ -165,13 +165,17 @@ fun FloatingBottomNavBar(
     val dockGlassLayer: GraphicsLayer = rememberGraphicsLayer()
     val lensBackdropLayer: GraphicsLayer = rememberGraphicsLayer()
     val lensCompositeLayer: GraphicsLayer = rememberGraphicsLayer()
+    val scratch = remember { DockRenderScratch() }
 
     var dockWidthPx by remember { mutableFloatStateOf(0f) }
     var totalHeightPx by remember { mutableFloatStateOf(dockHeightPx + verticalBreathingPx * 2f) }
     var isPressed by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
     var isTapTraveling by remember { mutableStateOf(false) }
+    var tapTravelToken by remember { mutableIntStateOf(0) }
     var isFlinging by remember { mutableStateOf(false) }
+    var flingSettlingTargetTab by remember { mutableStateOf<Int?>(null) }
+    var flingSettlingUntilMs by remember { mutableLongStateOf(0L) }
     var activeFlingJob by remember { mutableStateOf<Job?>(null) }
     var lastHapticTabIndex by remember { mutableIntStateOf(selectedIndex) }
     var initialized by remember { mutableStateOf(false) }
@@ -219,10 +223,13 @@ fun FloatingBottomNavBar(
         val target = safeSelectedIndex * tabWidthPx
         val dist = abs(target - jellyPhysics.leadingOffset)
         if (dist > 2f) {
+            val token = ++tapTravelToken
             isTapTraveling = true
             jellyPhysics.animateToTab(scope, target)
             delay(360L)
-            isTapTraveling = false
+            if (tapTravelToken == token) {
+                isTapTraveling = false
+            }
         } else {
             jellyPhysics.animateToTab(scope, target)
         }
@@ -231,6 +238,13 @@ fun FloatingBottomNavBar(
     LaunchedEffect(pagerScrollPosition, tabWidthPx, isDragging, isTapTraveling, isFlinging) {
         if (pagerScrollPosition != null && initialized && !isDragging && !isTapTraveling && !isFlinging && dockWidthPx > 0f) {
             val clamped = pagerScrollPosition.coerceIn(0f, tabs.lastIndex.toFloat())
+            val settleTarget = flingSettlingTargetTab
+            if (settleTarget != null) {
+                if (android.os.SystemClock.uptimeMillis() < flingSettlingUntilMs && abs(clamped - settleTarget) > 0.15f) {
+                    return@LaunchedEffect
+                }
+                flingSettlingTargetTab = null
+            }
             jellyPhysics.animateToTab(scope, clamped * tabWidthPx)
         }
     }
@@ -426,6 +440,8 @@ fun FloatingBottomNavBar(
                             }
 
                             val stoppedTab = (pos / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                            flingSettlingTargetTab = stoppedTab
+                            flingSettlingUntilMs = android.os.SystemClock.uptimeMillis() + 450L
                             jellyPhysics.animateToTab(scope, stoppedTab * tabWidthPx)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onTabSelected(stoppedTab)
@@ -447,13 +463,16 @@ fun FloatingBottomNavBar(
 
                     val targetOffset = finalTab * tabWidthPx
                     if (finalTab != safeSelectedIndex) {
+                        val token = ++tapTravelToken
                         isTapTraveling = true
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onTabSelected(finalTab)
                         jellyPhysics.animateToTab(scope, targetOffset)
                         scope.launch {
                             delay(360L)
-                            isTapTraveling = false
+                            if (tapTravelToken == token) {
+                                isTapTraveling = false
+                            }
                         }
                     } else if (!dragged) {
                         onTabSelected(finalTab)
@@ -484,9 +503,9 @@ fun FloatingBottomNavBar(
             val dockRect = Rect(0f, dockTop, w, dockBottom)
             val dockRadius = dockHeightPx * 0.5f
 
-            val dockPath = Path().apply {
-                addRoundRect(RoundRect(dockRect, CornerRadius(dockRadius, dockRadius)))
-            }
+            val dockPath = scratch.dockPath
+            dockPath.rewind()
+            dockPath.addRoundRect(RoundRect(dockRect, CornerRadius(dockRadius, dockRadius)))
 
             // Compute active lens geometry with jelly squash-and-stretch + wall impact compression + clamped horizontal expansion
             val jelly = jellyPhysics.squashStretch(tabWidthPx)
@@ -516,9 +535,9 @@ fun FloatingBottomNavBar(
             val lensRect = Rect(lensLeft, lensTop, lensRight.coerceAtLeast(lensLeft + 4f), lensBottom.coerceAtLeast(lensTop + 4f))
             val lensRadius = min(lensRect.width, lensRect.height) * 0.5f
 
-            val lensPath = Path().apply {
-                addRoundRect(RoundRect(lensRect, CornerRadius(lensRadius, lensRadius)))
-            }
+            val lensPath = scratch.lensPath
+            lensPath.rewind()
+            lensPath.addRoundRect(RoundRect(lensRect, CornerRadius(lensRadius, lensRadius)))
 
             val restingRect = Rect(
                 left = (trackPaddingPx + baseLeft).coerceAtLeast(trackPaddingPx),
@@ -531,9 +550,9 @@ fun FloatingBottomNavBar(
 
             val activeLensRect = if (lift > 0.005f) lensRect else restingRect
             val activeLensRadius = activeLensRect.height * 0.5f
-            val activeLensPath = Path().apply {
-                addRoundRect(RoundRect(activeLensRect, CornerRadius(activeLensRadius, activeLensRadius)))
-            }
+            val activeLensPath = scratch.activeLensPath
+            activeLensPath.rewind()
+            activeLensPath.addRoundRect(RoundRect(activeLensRect, CornerRadius(activeLensRadius, activeLensRadius)))
 
             val intSize = IntSize(w.roundToInt().coerceAtLeast(1), h.roundToInt().coerceAtLeast(1))
 
@@ -589,7 +608,7 @@ fun FloatingBottomNavBar(
             // Helper lambda to render Layers 1 + 1.5 + 2
             val drawBaseDockLayers: DrawScope.() -> Unit = {
                 // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL + configurable blur on API 33+ HW canvas, fallback below) ===
-                drawDockCapsuleShadow(dockRect, dockRadius, isDark)
+                drawDockCapsuleShadow(dockRect, dockRadius, isDark, scratch)
                 if (hasDockGlassLayer) {
                     runCatching {
                         clipPath(dockPath) {
@@ -653,7 +672,8 @@ fun FloatingBottomNavBar(
                         textMeasurer = textMeasurer,
                         isSelectedPass = false,
                         accentColor = accentColor,
-                        isDark = isDark
+                        isDark = isDark,
+                        scratch = scratch
                     )
                 }
 
@@ -673,7 +693,8 @@ fun FloatingBottomNavBar(
                         textMeasurer = textMeasurer,
                         isSelectedPass = true,
                         accentColor = accentColor,
-                        isDark = isDark
+                        isDark = isDark,
+                        scratch = scratch
                     )
                 }
             }
@@ -707,7 +728,8 @@ fun FloatingBottomNavBar(
                         lift = outerShadowStrength,
                         isDark = isDark,
                         canvasWidth = w,
-                        canvasHeight = h
+                        canvasHeight = h,
+                        scratch = scratch
                     )
 
                     // === LAYER 3: Crystal-clear refractive lens ABOVE icons (active at rest & lifted) ===
@@ -728,7 +750,8 @@ fun FloatingBottomNavBar(
                             interactionIntensity = lensInteraction,
                             dockRect = dockRect,
                             recordDensity = recordDensity,
-                            recordLayoutDirection = recordLayoutDirection
+                            recordLayoutDirection = recordLayoutDirection,
+                            scratch = scratch
                         )
                     }
 
@@ -738,7 +761,8 @@ fun FloatingBottomNavBar(
                         lensRadius = activeLensRadius,
                         insetPx = innerShadowInsetPx,
                         lift = innerShadowStrength,
-                        isDark = isDark
+                        isDark = isDark,
+                        scratch = scratch
                     )
                 } else {
                     drawBaseDockLayers()
@@ -759,7 +783,8 @@ fun FloatingBottomNavBar(
                             interactionIntensity = lensInteraction,
                             dockRect = dockRect,
                             recordDensity = recordDensity,
-                            recordLayoutDirection = recordLayoutDirection
+                            recordLayoutDirection = recordLayoutDirection,
+                            scratch = scratch
                         )
                     }
                 }
@@ -782,7 +807,8 @@ fun FloatingBottomNavBar(
                         interactionIntensity = lensInteraction,
                         dockRect = dockRect,
                         recordDensity = recordDensity,
-                        recordLayoutDirection = recordLayoutDirection
+                        recordLayoutDirection = recordLayoutDirection,
+                        scratch = scratch
                     )
                 }
             }
@@ -812,13 +838,18 @@ fun FloatingBottomNavBar(
     }
 }
 
-private fun DrawScope.drawDockCapsuleShadow(rect: Rect, radiusPx: Float, isDark: Boolean) {
-    val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        color = Color.Black.copy(alpha = if (isDark) 0.42f else 0.16f).toArgb()
-        maskFilter = BlurMaskFilter(12.dp.toPx(), BlurMaskFilter.Blur.NORMAL)
-    }
+private fun DrawScope.drawDockCapsuleShadow(
+    rect: Rect,
+    radiusPx: Float,
+    isDark: Boolean,
+    scratch: DockRenderScratch
+) {
+    val paint = scratch.dockShadowPaint(12.dp.toPx())
+    paint.color = Color.Black.copy(alpha = if (isDark) 0.42f else 0.16f).toArgb()
+    val shiftY = 5.dp.toPx()
+    scratch.shadowAndroidRect.set(rect.left, rect.top + shiftY, rect.right, rect.bottom + shiftY)
     drawContext.canvas.nativeCanvas.drawRoundRect(
-        AndroidRectF(rect.left, rect.top + 5.dp.toPx(), rect.right, rect.bottom + 5.dp.toPx()),
+        scratch.shadowAndroidRect,
         radiusPx,
         radiusPx,
         paint
@@ -913,7 +944,8 @@ private fun DrawScope.drawDockTabs(
     textMeasurer: TextMeasurer,
     isSelectedPass: Boolean,
     accentColor: Color,
-    isDark: Boolean
+    isDark: Boolean,
+    scratch: DockRenderScratch
 ) {
     val iconSizePx = 22.dp.toPx()
     val badgeHeightPx = 15.dp.toPx()
@@ -936,7 +968,9 @@ private fun DrawScope.drawDockTabs(
                     cx + avatarSize * 0.5f,
                     iconTop - 0.5.dp.toPx() + avatarSize
                 )
-                val avatarPath = Path().apply { addOval(avatarRect) }
+                val avatarPath = scratch.avatarClipPath
+                avatarPath.rewind()
+                avatarPath.addOval(avatarRect)
                 clipPath(avatarPath) {
                     drawImage(
                         image = avatar,
@@ -1041,7 +1075,8 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
     interactionIntensity: Float = lift,
     dockRect: Rect,
     recordDensity: Density,
-    recordLayoutDirection: LayoutDirection
+    recordLayoutDirection: LayoutDirection,
+    scratch: DockRenderScratch
 ) {
     if (drawContext.canvas.nativeCanvas.isHardwareAccelerated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val bgEffect = LiquidGlassShaders.createInteractiveIndicatorEffect(
@@ -1122,6 +1157,8 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
                 ) {
                     drawLayer(dockCompositeLayer)
                 }
+                scratch.lensDockClipPath.rewind()
+                scratch.lensDockClipPath.addRoundRect(RoundRect(dockRect, CornerRadius(dockRect.height * 0.5f)))
                 clipPath(lensPath) {
                     // First pass: live backdrop (handles ±8dp vertical overhang outside the dock)
                     if (backdropLayer != null) {
@@ -1129,7 +1166,7 @@ private fun DrawScope.drawLiquidGlassLiftedLensOverlay(
                     }
 
                     // Second pass: 1:1 dock composite layer refracted through the same lens geometry
-                    clipPath(Path().apply { addRoundRect(RoundRect(dockRect, CornerRadius(dockRect.height * 0.5f))) }) {
+                    clipPath(scratch.lensDockClipPath) {
                         drawLayer(lensCompositeLayer)
                     }
                 }
@@ -1184,38 +1221,29 @@ private fun DrawScope.drawLensOuterShadow(
     lift: Float,
     isDark: Boolean,
     canvasWidth: Float,
-    canvasHeight: Float
+    canvasHeight: Float,
+    scratch: DockRenderScratch
 ) {
     val nativeCanvas = drawContext.canvas.nativeCanvas
-    val outerClip = AndroidPath().apply {
-        fillType = AndroidPath.FillType.EVEN_ODD
-        addRect(-40f, -40f, canvasWidth + 40f, canvasHeight + 60f, AndroidPath.Direction.CW)
-        addRoundRect(
-            AndroidRectF(lensRect.left, lensRect.top, lensRect.right, lensRect.bottom),
-            lensRadius,
-            lensRadius,
-            AndroidPath.Direction.CW
-        )
-    }
+    val outerClip = scratch.outerShadowClip
+    outerClip.rewind()
+    outerClip.fillType = AndroidPath.FillType.EVEN_ODD
+    outerClip.addRect(-40f, -40f, canvasWidth + 40f, canvasHeight + 60f, AndroidPath.Direction.CW)
+    scratch.tmpAndroidRect.set(lensRect.left, lensRect.top, lensRect.right, lensRect.bottom)
+    outerClip.addRoundRect(scratch.tmpAndroidRect, lensRadius, lensRadius, AndroidPath.Direction.CW)
 
-    val shadowPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        color = Color.Black.copy(alpha = (if (isDark) 0.50f else 0.24f) * lift).toArgb()
-        maskFilter = BlurMaskFilter(blurPx.coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-    }
+    val shadowPaint = scratch.lensShadowPaint(blurPx.coerceAtLeast(1f))
+    shadowPaint.color = Color.Black.copy(alpha = (if (isDark) 0.50f else 0.24f) * lift).toArgb()
 
+    scratch.shadowAndroidRect.set(
+        lensRect.left,
+        lensRect.top + offsetYPx,
+        lensRect.right,
+        lensRect.bottom + offsetYPx
+    )
     nativeCanvas.save()
     nativeCanvas.clipPath(outerClip)
-    nativeCanvas.drawRoundRect(
-        AndroidRectF(
-            lensRect.left,
-            lensRect.top + offsetYPx,
-            lensRect.right,
-            lensRect.bottom + offsetYPx
-        ),
-        lensRadius,
-        lensRadius,
-        shadowPaint
-    )
+    nativeCanvas.drawRoundRect(scratch.shadowAndroidRect, lensRadius, lensRadius, shadowPaint)
     nativeCanvas.restore()
 }
 
@@ -1227,14 +1255,15 @@ private fun DrawScope.drawLensInnerShadow(
     lensRadius: Float,
     insetPx: Float,
     lift: Float,
-    isDark: Boolean
+    isDark: Boolean,
+    scratch: DockRenderScratch
 ) {
     val innerRect = lensRect.deflate(insetPx)
     if (innerRect.width <= 2f || innerRect.height <= 2f) return
     val innerRadius = (lensRadius - insetPx).coerceAtLeast(1f)
-    val innerPath = Path().apply {
-        addRoundRect(RoundRect(innerRect, CornerRadius(innerRadius, innerRadius)))
-    }
+    val innerPath = scratch.innerShadowPath
+    innerPath.rewind()
+    innerPath.addRoundRect(RoundRect(innerRect, CornerRadius(innerRadius, innerRadius)))
     clipPath(innerPath) {
         drawRoundRect(
             brush = Brush.verticalGradient(
@@ -1264,5 +1293,39 @@ private fun DrawScope.drawLensInnerShadow(
             cornerRadius = CornerRadius(innerRadius, innerRadius),
             style = Stroke(width = 0.75.dp.toPx())
         )
+    }
+}
+
+private class DockRenderScratch {
+    val dockPath = Path()
+    val lensPath = Path()
+    val activeLensPath = Path()
+    val innerShadowPath = Path()
+    val avatarClipPath = Path()
+    val lensDockClipPath = Path()
+    val outerShadowClip = AndroidPath()
+    val tmpAndroidRect = AndroidRectF()
+    val shadowAndroidRect = AndroidRectF()
+
+    private val dockShadowPaintField = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    private var lastDockBlurPx = -1f
+
+    private val lensShadowPaintField = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG)
+    private var lastLensBlurPx = -1f
+
+    fun dockShadowPaint(blurPx: Float): AndroidPaint {
+        if (abs(blurPx - lastDockBlurPx) > 0.25f) {
+            dockShadowPaintField.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+            lastDockBlurPx = blurPx
+        }
+        return dockShadowPaintField
+    }
+
+    fun lensShadowPaint(blurPx: Float): AndroidPaint {
+        if (abs(blurPx - lastLensBlurPx) > 0.25f) {
+            lensShadowPaintField.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+            lastLensBlurPx = blurPx
+        }
+        return lensShadowPaintField
     }
 }

@@ -932,6 +932,8 @@ public class FilterTabsView extends FrameLayout {
         selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
 
         setHorizontalScrollBarEnabled(false);
+        setClipChildren(false);
+        setClipToPadding(false);
         listView = new RecyclerListView(context) {
             @Override
             public void setAlpha(float alpha) {
@@ -1526,10 +1528,40 @@ public class FilterTabsView extends FrameLayout {
         }
     }
 
+    private final org.telegram.ui.liquidglass.LiquidGlassViewLens folderWaterDropLens = new org.telegram.ui.liquidglass.LiquidGlassViewLens();
+    private final RectF folderLensTargetRect = new RectF();
+    private final RectF folderLensDrawRect = new RectF();
+    private boolean folderLensPressed = false;
+    private float folderTapRippleX;
+    private float folderTapRippleY;
+    private long folderTapRippleStartMs = 0L;
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        final int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            folderLensPressed = true;
+            folderTapRippleX = ev.getX();
+            folderTapRippleY = ev.getY();
+            folderTapRippleStartMs = SystemClock.uptimeMillis();
+            invalidate();
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            folderLensPressed = false;
+            invalidate();
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        folderWaterDropLens.discard();
+    }
+
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
         boolean result = super.drawChild(canvas, child, drawingTime);
-        if (child == listView) {
+        if (child == listView && !org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
             drawSelector(canvas);
         }
         long newTime = SystemClock.elapsedRealtime();
@@ -1585,12 +1617,12 @@ public class FilterTabsView extends FrameLayout {
         return result;
     }
 
-    private void drawSelector(Canvas canvas) {
-        final int height = getMeasuredHeight();
-        selectorDrawable.setAlpha((int) (255 * listView.getAlpha()));
+    private boolean computeSelectorRect(RectF outRect) {
+        if (isEditing || listView.getAlpha() <= 0.01f) {
+            return false;
+        }
         float indicatorX = 0;
         float indicatorWidth = 0;
-        float counterVisible = 0;
         if (animatingIndicator || manualScrollingToPosition != -1) {
             int position = layoutManager.findFirstVisibleItemPosition();
             if (position != RecyclerListView.NO_POSITION) {
@@ -1609,8 +1641,6 @@ public class FilterTabsView extends FrameLayout {
                     int newX = positionToX.get(idx2);
                     int prevW = positionToWidth.get(idx1);
                     int newW = positionToWidth.get(idx2);
-                    float prevH = positionToCount.get(idx1) != 0 ? 1 : 0;
-                    float newH = positionToCount.get(idx2) != 0 ? 1 : 0;
                     if (additionalTabWidth != 0) {
                         indicatorX = lerp(prevX, newX, animatingIndicatorProgress) + dp(TAB_PADDING_WIDTH / 2f);
                     } else {
@@ -1618,7 +1648,6 @@ public class FilterTabsView extends FrameLayout {
                         indicatorX = lerp(prevX, newX, animatingIndicatorProgress) - (x - holder.itemView.getLeft()) + dp(TAB_PADDING_WIDTH / 2f);
                     }
                     indicatorWidth = lerp(prevW, newW, animatingIndicatorProgress);
-                    counterVisible = lerp(prevH, newH, animatingIndicatorProgress);
                 }
             }
         } else {
@@ -1632,29 +1661,37 @@ public class FilterTabsView extends FrameLayout {
                 indicatorWidth = Math.max(dp(16), indicatorWidthC);
 
                 float viewWidth = tabView.animateTabWidth ?
-                        lerp(tabView.animateFromTabWidth+ dp(20), tabView.getMeasuredWidth(), tabView.changeProgress):
+                        lerp(tabView.animateFromTabWidth + dp(20), tabView.getMeasuredWidth(), tabView.changeProgress):
                         tabView.getMeasuredWidth();
                 indicatorX = (int) (tabView.getX() + (viewWidth - indicatorWidth) / 2);
-
-                counterVisible = tabView.tabCounterVisible;
             }
         }
-        if (indicatorWidth != 0) {
-            canvas.save();
-            canvas.translate(listView.getTranslationX(), 0);
-            canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listView.getX(), listView.getPivotY());
+        if (indicatorWidth <= 0) {
+            return false;
+        }
+        final float add = additionalTabWidth / 2f;
+        final float y = listView.getTop() + listView.getMeasuredHeight() / 2f - dp(14);
+        final float sx = listView.getScaleX();
+        final float pivotX = listView.getPivotX() + listView.getX();
+        final float tx = listView.getTranslationX();
+        final float rawLeft = indicatorX - dp(TAB_INTERNAL_PADDING) - add;
+        final float rawRight = indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add;
+        final float mappedLeft = pivotX + (rawLeft - pivotX) * sx + tx;
+        final float mappedRight = pivotX + (rawRight - pivotX) * sx + tx;
+        outRect.set(mappedLeft, y, Math.max(mappedLeft + dp(18), mappedRight), y + dp(28));
+        return true;
+    }
 
-            final float add = additionalTabWidth / 2f;
-
-            final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
-            AndroidUtilities.rectTmp.set(indicatorX - dp(TAB_INTERNAL_PADDING) - add, y, indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add, y + dp(28));
+    private void drawSelector(Canvas canvas) {
+        selectorDrawable.setAlpha((int) (255 * listView.getAlpha()));
+        if (computeSelectorRect(AndroidUtilities.rectTmp)) {
             final int baseTabColor = ColorUtils.setAlphaComponent(Theme.getColor(tabLineColorKey, resourcesProvider), 64);
             org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassRoundRect(canvas, AndroidUtilities.rectTmp, dp(14), baseTabColor, 1f, false, true);
-            canvas.restore();
         }
     }
 
     private final Path clipPath = new Path();
+    private final Path folderLensClipPath = new Path();
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
@@ -1677,6 +1714,89 @@ public class FilterTabsView extends FrameLayout {
             Theme.dividerPaint.setAlpha(wasAlpha);
         }
         canvas.restore();
+
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && computeSelectorRect(folderLensTargetRect)) {
+            final boolean isMoving = animatingIndicator || manualScrollingToPosition != -1;
+            final float targetLift = (folderLensPressed || isMoving) ? 1.0f : 0.72f;
+            boolean stillAnimating = folderWaterDropLens.stepTracking(
+                folderLensTargetRect.left,
+                folderLensTargetRect.right,
+                targetLift,
+                SystemClock.uptimeMillis()
+            );
+            final float curLift = folderWaterDropLens.getCurrentLift();
+            final float liftFactor = Math.max(0f, Math.min(1f, (curLift - 0.72f) / 0.28f));
+            folderWaterDropLens.currentBounds(
+                folderLensDrawRect,
+                folderLensTargetRect.top,
+                folderLensTargetRect.bottom,
+                dp(4) * liftFactor,
+                dp(3.5f) * liftFactor,
+                dp(6),
+                Math.max(dp(24), getMeasuredWidth() - dp(6))
+            );
+            final float lensRadius = folderLensDrawRect.height() * 0.5f;
+            final boolean isDark = Theme.isCurrentThemeDark();
+            final float zoomScale = 1f + 0.08f * curLift;
+            final float lensCx = folderLensDrawRect.centerX();
+            final float lensCy = folderLensDrawRect.centerY();
+
+            folderWaterDropLens.drawRefractiveLens(
+                canvas,
+                getMeasuredWidth(),
+                getMeasuredHeight(),
+                folderLensDrawRect,
+                lensRadius,
+                AndroidUtilities.density,
+                isDark,
+                curLift,
+                listView.getAlpha(),
+                Math.max(0.55f, curLift),
+                1.20f,
+                srcCanvas -> {
+                    if (blurredBackgroundDrawable != null) {
+                        blurredBackgroundDrawable.draw(srcCanvas);
+                    }
+                    srcCanvas.save();
+                    srcCanvas.clipPath(clipPath);
+                    srcCanvas.scale(zoomScale, zoomScale, lensCx, lensCy);
+                    srcCanvas.translate(listView.getLeft() + listView.getTranslationX(), listView.getTop() + listView.getTranslationY());
+                    srcCanvas.scale(listView.getScaleX(), listView.getScaleY(), listView.getPivotX(), listView.getPivotY());
+                    listView.draw(srcCanvas);
+                    srcCanvas.restore();
+                    return kotlin.Unit.INSTANCE;
+                }
+            );
+
+            if (folderTapRippleStartMs > 0L) {
+                final long elapsed = SystemClock.uptimeMillis() - folderTapRippleStartMs;
+                if (elapsed >= 0L && elapsed < 460L) {
+                    final float p = elapsed / 460f;
+                    folderLensClipPath.rewind();
+                    folderLensClipPath.addRoundRect(folderLensDrawRect, lensRadius, lensRadius, Path.Direction.CW);
+                    canvas.save();
+                    canvas.clipPath(folderLensClipPath);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                        canvas,
+                        folderTapRippleX,
+                        folderTapRippleY,
+                        Math.max(folderLensDrawRect.width(), folderLensDrawRect.height()) * 0.85f,
+                        p,
+                        Theme.getColor(tabLineColorKey, resourcesProvider),
+                        isDark,
+                        0.72f
+                    );
+                    canvas.restore();
+                    stillAnimating = true;
+                } else {
+                    folderTapRippleStartMs = 0L;
+                }
+            }
+
+            if (stillAnimating) {
+                postInvalidateOnAnimation();
+            }
+        }
     }
 
     public void updateColors() {
