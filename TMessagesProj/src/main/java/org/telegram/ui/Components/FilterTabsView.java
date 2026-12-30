@@ -1670,7 +1670,7 @@ public class FilterTabsView extends FrameLayout {
             return false;
         }
         final float add = additionalTabWidth / 2f;
-        final float y = listView.getTop() + listView.getMeasuredHeight() / 2f - dp(14);
+        final float y = listView.getTop() + listView.getMeasuredHeight() / 2f - dp(15);
         final float sx = listView.getScaleX();
         final float pivotX = listView.getPivotX() + listView.getX();
         final float tx = listView.getTranslationX();
@@ -1678,7 +1678,7 @@ public class FilterTabsView extends FrameLayout {
         final float rawRight = indicatorX + indicatorWidth + dp(TAB_INTERNAL_PADDING) + add;
         final float mappedLeft = pivotX + (rawLeft - pivotX) * sx + tx;
         final float mappedRight = pivotX + (rawRight - pivotX) * sx + tx;
-        outRect.set(mappedLeft, y, Math.max(mappedLeft + dp(18), mappedRight), y + dp(28));
+        outRect.set(mappedLeft, y, Math.max(mappedLeft + dp(20), mappedRight), y + dp(30));
         return true;
     }
 
@@ -1686,12 +1686,13 @@ public class FilterTabsView extends FrameLayout {
         selectorDrawable.setAlpha((int) (255 * listView.getAlpha()));
         if (computeSelectorRect(AndroidUtilities.rectTmp)) {
             final int baseTabColor = ColorUtils.setAlphaComponent(Theme.getColor(tabLineColorKey, resourcesProvider), 64);
-            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassRoundRect(canvas, AndroidUtilities.rectTmp, dp(14), baseTabColor, 1f, false, true);
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassRoundRect(canvas, AndroidUtilities.rectTmp, dp(15), baseTabColor, 1f, false, true);
         }
     }
 
     private final Path clipPath = new Path();
     private final Path folderLensClipPath = new Path();
+    private final Paint folderLensTintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
@@ -1717,7 +1718,10 @@ public class FilterTabsView extends FrameLayout {
 
         if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && computeSelectorRect(folderLensTargetRect)) {
             final boolean isMoving = animatingIndicator || manualScrollingToPosition != -1;
-            final float targetLift = (folderLensPressed || isMoving) ? 1.0f : 0.72f;
+            if (!isMoving && listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                folderWaterDropLens.snapHorizontal(folderLensTargetRect.left, folderLensTargetRect.right);
+            }
+            final float targetLift = (folderLensPressed || isMoving) ? 1.0f : 0.65f;
             boolean stillAnimating = folderWaterDropLens.stepTracking(
                 folderLensTargetRect.left,
                 folderLensTargetRect.right,
@@ -1725,21 +1729,22 @@ public class FilterTabsView extends FrameLayout {
                 SystemClock.uptimeMillis()
             );
             final float curLift = folderWaterDropLens.getCurrentLift();
-            final float liftFactor = Math.max(0f, Math.min(1f, (curLift - 0.72f) / 0.28f));
+            final float liftFactor = Math.max(0f, Math.min(1f, (curLift - 0.65f) / 0.35f));
             folderWaterDropLens.currentBounds(
                 folderLensDrawRect,
                 folderLensTargetRect.top,
                 folderLensTargetRect.bottom,
-                dp(4) * liftFactor,
                 dp(3.5f) * liftFactor,
+                dp(2.5f) * liftFactor,
                 dp(6),
                 Math.max(dp(24), getMeasuredWidth() - dp(6))
             );
             final float lensRadius = folderLensDrawRect.height() * 0.5f;
             final boolean isDark = Theme.isCurrentThemeDark();
-            final float zoomScale = 1f + 0.08f * curLift;
+            final float zoomScale = 1.0f + 0.025f * liftFactor;
             final float lensCx = folderLensDrawRect.centerX();
             final float lensCy = folderLensDrawRect.centerY();
+            final int framingTint = isDark ? 0x16FFFFFF : 0x22FFFFFF;
 
             folderWaterDropLens.drawRefractiveLens(
                 canvas,
@@ -1751,14 +1756,16 @@ public class FilterTabsView extends FrameLayout {
                 isDark,
                 curLift,
                 listView.getAlpha(),
-                Math.max(0.55f, curLift),
-                1.20f,
+                0.45f + 0.55f * liftFactor,
+                0.70f,
                 srcCanvas -> {
                     if (blurredBackgroundDrawable != null) {
                         blurredBackgroundDrawable.draw(srcCanvas);
                     }
                     srcCanvas.save();
                     srcCanvas.clipPath(clipPath);
+                    folderLensTintPaint.setColor(framingTint);
+                    srcCanvas.drawRoundRect(folderLensDrawRect, lensRadius, lensRadius, folderLensTintPaint);
                     srcCanvas.scale(zoomScale, zoomScale, lensCx, lensCy);
                     srcCanvas.translate(listView.getLeft() + listView.getTranslationX(), listView.getTop() + listView.getTranslationY());
                     srcCanvas.scale(listView.getScaleX(), listView.getScaleY(), listView.getPivotX(), listView.getPivotY());

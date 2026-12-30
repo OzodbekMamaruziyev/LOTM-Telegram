@@ -111,6 +111,14 @@ class LiquidGlassViewLens {
         return moving
     }
 
+    fun snapHorizontal(left: Float, right: Float) {
+        leadingLeft = left
+        leadingRight = right
+        trailingLeft = left
+        trailingRight = right
+        initialized = true
+    }
+
     fun currentBounds(
         outRect: RectF,
         baseTop: Float,
@@ -431,7 +439,7 @@ class LiquidGlassViewLens {
                 lightIntensity = if (isDark) 0.98f else 0.90f,
                 ambientStrength = if (isDark) 0.44f else 0.36f,
                 saturation = if (isDark) 1.38f else 1.55f,
-                chromaticAberration = (if (isDark) 0.38f else 0.32f) * chromaticBoost,
+                chromaticAberration = (if (isDark) 0.28f else 0.24f) * chromaticBoost,
                 glowIntensity = if (isDark) 0.65f else 0.44f,
                 interactionIntensity = interactionIntensity,
                 hasBackground = true,

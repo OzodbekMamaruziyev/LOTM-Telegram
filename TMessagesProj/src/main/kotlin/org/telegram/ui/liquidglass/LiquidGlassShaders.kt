@@ -644,31 +644,38 @@ object LiquidGlassShaders {
             float invLift = 1.0 - rawLift;
             float stableLift = 1.0 - invLift * invLift;
 
-            // 14dp curved meniscus edge zone
-            float edgeZone = 14.0 * dpr;
+            // Curved meniscus edge zone clamped proportionally so compact pills keep razor-sharp readable text
+            float minHalf = min(halfSize.x, halfSize.y);
+            float edgeZone = min(14.0 * dpr, minHalf * 0.34);
             float distInside = max(-sd, 0.0);
             float edgeT = 1.0 - clamp(distInside / max(edgeZone, 1.0), 0.0, 1.0);
             float curvedEdge = edgeT * edgeT * (3.0 - 2.0 * edgeT);
 
             float2 n2 = sdNormal(p, halfSize, uCornerRadius);
-            float sinTheta = pow(clamp(edgeT, 0.0, 1.0), 1.30);
-            float cosTheta = sqrt(max(1.0 - sinTheta * sinTheta, 0.06));
+            float sinTheta = pow(clamp(edgeT, 0.0, 1.0), 1.45);
+            float cosTheta = sqrt(max(1.0 - sinTheta * sinTheta, 0.08));
             float3 n3 = normalize(float3(n2 * sinTheta, cosTheta));
-            float3 ray = refract(float3(0.0, 0.0, -1.0), n3, 1.0 / 1.42);
+            float3 ray = refract(float3(0.0, 0.0, -1.0), n3, 1.0 / 1.38);
             float hDome = sqrt(max(distInside * (2.0 * edgeZone - distInside), 0.0));
-            float2 rimShift = ray.xy * ((hDome + 3.2 * edgeZone) / max(-ray.z, 0.25)) * stableLift;
-            float maxRimShift = edgeZone * 0.92 * curvedEdge * stableLift;
+            float2 rimShift = ray.xy * ((hDome + 2.0 * edgeZone) / max(-ray.z, 0.30)) * stableLift;
+            float maxRimShift = edgeZone * 0.40 * curvedEdge * stableLift;
             float rLen = length(rimShift);
             if (rLen > maxRimShift && rLen > 0.0001) {
                 rimShift *= (maxRimShift / rLen);
             }
 
-            // Convex water-drop interior lupa magnification + curved meniscus Snell refraction
-            float2 lupaPull = -p * (0.075 * stableLift);
+            // Gentle convex water-drop interior lupa magnification capped so letters stay crisp
+            float2 lupaPull = -p * (0.026 * stableLift);
+            float maxLupa = min(1.8 * dpr, minHalf * 0.12);
+            float lLen = length(lupaPull);
+            if (lLen > maxLupa && lLen > 0.0001) {
+                lupaPull *= (maxLupa / lLen);
+            }
             float2 uvOffset = rimShift + lupaPull;
 
-            // Chromatic dispersion (R/G/B split strictly along the curved glass rim)
-            float caStrength = uChromaticAberration * dpr * 5.6 * curvedEdge * stableLift;
+            // Chromatic dispersion restricted strictly to the outermost curved meniscus lip
+            float caEdge = pow(clamp(edgeT, 0.0, 1.0), 2.6);
+            float caStrength = uChromaticAberration * dpr * 1.55 * caEdge * stableLift;
             float2 boundsMin = uTexBounds.xy;
             float2 boundsMax = max(uTexBounds.zw, boundsMin + float2(1.0));
 
@@ -710,8 +717,8 @@ object LiquidGlassShaders {
             float fresnel = pow(max(edgeT, 0.0001), 3.0) * (uAmbientRim * 0.42 + uAmbientStrength * 0.24) * stableLift;
             float innerGlow = (1.0 - edgeT) * uGlowIntensity * 0.05 * stableLift;
 
-            // Subtle chromatic shimmer glint right on the outer edge
-            float3 caRim = float3(0.06, 0.02, 0.09) * uChromaticAberration * rimMask * stableLift;
+            // Subtle neutral optical shimmer glint right on the outer edge
+            float3 caRim = float3(0.018, 0.015, 0.022) * uChromaticAberration * rimMask * stableLift;
 
             float3 litRgb = clamp(
                 glassRgb + float3(specKey + specKick + fresnel + topBevel + innerGlow) - float3(bottomBevel) + caRim,

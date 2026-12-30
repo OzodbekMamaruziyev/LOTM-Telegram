@@ -4885,7 +4885,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 canvas.save();
                 canvas.clipRect(left, top, right, bottom);
                 if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
-                    drawCaptionBlur(canvas, blur, 0xFF141820, 0x00000000, false, true, true, true);
+                    drawCaptionBlur(canvas, blur, 0x00000000, 0x00000000, false, true, true, true);
                 } else {
                     drawCaptionBlur(canvas, blur, 0xFF262626, 0x33000000, false, true, true);
                     canvas.drawColor(0x26000000);
@@ -5892,7 +5892,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoItem = menu.addItem(gallery_menu_quality, videoItemIcon = new ChooseQualityLayout.QualityIcon(activityContext, R.drawable.video_settings, new DarkThemeResourceProvider()));
         videoItemIcon.setCallback(videoItem.getIconView());
         final boolean useGlassMenus = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
-        final int popupGlassFg = useGlassMenus ? 0xDC161E2B : 0xff222222;
+        final int popupGlassFg = useGlassMenus ? 0xC8121214 : 0xff222222;
         final int popupGlassGap = useGlassMenus ? 0x33FFFFFF : 0xff181818;
         videoItem.getPopupLayout().setSwipeBackForegroundColor(popupGlassFg);
         videoItem.getPopupLayout().swipeBackGravityRight = true;
@@ -5949,7 +5949,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             castItem.addView(castItemButton, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
 
-        videoItem.redrawPopup(useGlassMenus ? 0xDC161E2B : 0xf9222222);
+        videoItem.redrawPopup(useGlassMenus ? 0xC8121214 : 0xf9222222);
         videoItem.setOnMenuDismiss(byClick -> checkProgress(0, false, false));
 
         menuItem = menu.addItem(0, R.drawable.media_more);
@@ -6060,7 +6060,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         menuItem.addSubItem(gallery_menu_hide_translation, R.drawable.msg_translate, getString(R.string.HideTranslation)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_delete, R.drawable.msg_delete, getString(R.string.Delete)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_cancel_loading, R.drawable.msg_cancel, getString(R.string.StopDownload)).setColors(0xfffafafa, 0xfffafafa);
-        menuItem.redrawPopup(useGlassMenus ? 0xDC161E2B : 0xf9222222);
+        menuItem.redrawPopup(useGlassMenus ? 0xC8121214 : 0xf9222222);
         menuItem.hideSubItem(gallery_menu_translate);
         menuItem.hideSubItem(gallery_menu_hide_translation);
         setMenuItemIcon(false, true);
@@ -22346,6 +22346,24 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     public void drawCaptionBlur(Canvas canvas, BlurringShader.StoryBlurDrawer drawer, int bgColor, int overlayColor, boolean clip, boolean allowTransparent, boolean allowCrossfade, boolean glass) {
         if (BLUR_RENDERNODE()) {
+            if (glass && bgColor == 0) {
+                if (!usedSurfaceView && this.renderNode != null && canvas.isHardwareAccelerated()) {
+                    final RenderNode blurred = getRenderNodeBlurred(true);
+                    if (blurred != null) {
+                        canvas.save();
+                        canvas.scale(
+                            (float) this.renderNode.getWidth() / Math.max(1, blurred.getWidth()),
+                            (float) this.renderNode.getHeight() / Math.max(1, blurred.getHeight())
+                        );
+                        canvas.drawRenderNode(blurred);
+                        canvas.restore();
+                    }
+                }
+                if (overlayColor != 0) {
+                    canvas.drawColor(overlayColor);
+                }
+                return;
+            }
             final RenderNode renderNode = getRenderNodeColorMatrix(drawer.colorMatrix, glass);
             final int mBgColor = AndroidUtilities.applyColorMatrix(bgColor, drawer.colorMatrix);
 

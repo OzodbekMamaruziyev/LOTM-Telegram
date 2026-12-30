@@ -111,7 +111,7 @@ half4 main(in float2 fragCoord) {
   float2 tip = arrow_axis.zw * arrow.x;
   float2 minB = center - size + 0.5 + min(tip, 0.0);
   float2 maxB = max(center + size - 0.5 + max(tip, 0.0), minB + float2(0.5));
-  float2 caOff = float2(n2) * float(safeThick) * (0.14 * float(bevelCurve) * clamp(refract_intensity, 0.3, 1.3));
+  float2 caOff = float2(n2) * float(safeThick) * (0.06 * float(bevelCurve) * clamp(refract_intensity, 0.3, 1.3));
 
   half4 sR = img.eval(clamp(uv - caOff, minB, maxB));
   half4 sG = img.eval(clamp(uv, minB, maxB));
@@ -126,16 +126,17 @@ half4 main(in float2 fragCoord) {
   half3 col = comp.rgb * (1.0 - absorption);
 
   half2 lightDir = half2(0.0, -1.0);
-  half rimBand = smoothstep(max(safeThick * 0.28, 1.8), 0.0, -sd);
+  half rimBand = smoothstep(max(safeThick * 0.16, 1.4), 0.0, -sd);
   half ndlKey = max(dot(n2, lightDir), 0.0);
   half ndlKick = max(dot(n2, -lightDir), 0.0);
-  half specKey = pow(max(ndlKey, 0.0001), 2.8) * 0.34 * rimBand * specScale;
-  half specKick = pow(max(ndlKick, 0.0001), 3.6) * 0.18 * rimBand * specScale;
-  half fresnel = pow(max(edgeT, 0.0001), 2.8) * 0.20 * specScale;
-  half hairline = (1.0 - smoothstep(0.0, max(safeThick * 0.11, 1.0), abs(sd + 0.55))) * (0.16 + 0.28 * ndlKey) * specScale;
-  half3 caRim = half3(0.035, 0.012, 0.055) * rimBand * specScale;
+  half specKey = pow(max(ndlKey, 0.0001), 2.8) * 0.24 * rimBand * specScale;
+  half specKick = pow(max(ndlKick, 0.0001), 3.6) * 0.12 * rimBand * specScale;
+  half fresnel = pow(max(edgeT, 0.0001), 3.6) * 0.10 * specScale;
+  half hairline = (1.0 - smoothstep(0.0, max(safeThick * 0.09, 0.9), abs(sd + 0.55))) * (0.09 + 0.18 * ndlKey) * specScale;
+  half3 caRim = half3(0.012, 0.012, 0.014) * rimBand * specScale;
 
-  half outA = max(comp.a, clamp(specKey + specKick + hairline, 0.0, 1.0));
-  half3 outRgb = clamp(col + half3(specKey + specKick + fresnel * 0.55 + hairline * 0.85) + caRim, 0.0, outA);
+  half rimAlpha = clamp(specKey + specKick + hairline, 0.0, 1.0);
+  half outA = max(comp.a, rimAlpha);
+  half3 outRgb = clamp(col + half3(specKey + specKick + fresnel * 0.55 * rimBand + hairline * 0.85) + caRim, 0.0, outA);
   return half4(outRgb, outA);
 }

@@ -369,4 +369,12 @@ class LiquidGlassShaderContractTest {
         assertEquals(true, LiquidGlassViewLens.shouldUseHardwareAgslLens(sdkInt = 33, isHardwareAccelerated = true, glassEnabled = true))
         assertEquals(true, LiquidGlassViewLens.shouldUseHardwareAgslLens(sdkInt = 35, isHardwareAccelerated = true, glassEnabled = true))
     }
+
+    @Test
+    fun interactiveIndicatorClampsEdgeZoneForCompactPills() {
+        val shader = LiquidGlassShaders.INTERACTIVE_INDICATOR_AGSL
+        assertTrue("Expected edgeZone clamped by minHalf", shader.contains("minHalf") && shader.contains("min(14.0 * dpr, minHalf"))
+        assertTrue("Expected lupaPull capped by maxLupa", shader.contains("maxLupa"))
+        assertTrue("Expected chromatic dispersion restricted via caEdge", shader.contains("caEdge"))
+    }
 }

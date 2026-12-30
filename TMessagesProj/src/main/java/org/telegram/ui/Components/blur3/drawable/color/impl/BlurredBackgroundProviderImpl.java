@@ -420,8 +420,8 @@ public class BlurredBackgroundProviderImpl {
                 .setBackgroundColor((r, isDark) -> {
                     if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
                         return Theme.multAlpha(
-                            0xFF101824,
-                            org.telegram.ui.liquidglass.LiquidGlassPreferences.computeCrystalTintAlpha(true) * 0.88f
+                            0xFF1C1C1E,
+                            org.telegram.ui.liquidglass.LiquidGlassPreferences.computeCrystalTintAlpha(true) * 0.48f
                         );
                     }
                     final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
@@ -429,11 +429,11 @@ public class BlurredBackgroundProviderImpl {
                     final int colorTarget = 0xFF1A1A1A;
                     return 0; // solveSrcColor(colorBg, colorTarget, alpha);
                 })
-                .setStrokeColorTop(0x78FFFFFF, 0x78FFFFFF)
-                .setStrokeColorBottom(0x32FFFFFF, 0x32FFFFFF)
-                .setShadowColor(0x42000000, 0x42000000)
-                .setShadowLayer(dpf2(8f), 0, dpf2(2f))
-                .setStrokeWidth(dpf2(0.85f), dpf2(0.67f))
+                .setStrokeColorTop(0x52FFFFFF, 0x52FFFFFF)
+                .setStrokeColorBottom(0x1CFFFFFF, 0x1CFFFFFF)
+                .setShadowColor(0x36000000, 0x36000000)
+                .setShadowLayer(dpf2(6f), 0, dpf2(1.5f))
+                .setStrokeWidth(dpf2(0.67f), dpf2(0.55f))
                 .build();
     }
 
@@ -442,15 +442,15 @@ public class BlurredBackgroundProviderImpl {
                 .setBackgroundColor((r, isDark) -> {
                     if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
                         return Theme.multAlpha(
-                            0xFF121A26,
-                            org.telegram.ui.liquidglass.LiquidGlassPreferences.computeCrystalTintAlpha(true) * 1.20f
+                            0xFF141416,
+                            org.telegram.ui.liquidglass.LiquidGlassPreferences.computeCrystalTintAlpha(true) * 1.05f
                         );
                     }
                     return 0x40000000;
                 })
-                .setStrokeColorTop(0x78FFFFFF, 0x78FFFFFF)
-                .setStrokeColorBottom(0x32FFFFFF, 0x32FFFFFF)
-                .setStrokeWidth(dpf2(0.85f), dpf2(0.67f))
+                .setStrokeColorTop(0x52FFFFFF, 0x52FFFFFF)
+                .setStrokeColorBottom(0x1CFFFFFF, 0x1CFFFFFF)
+                .setStrokeWidth(dpf2(0.67f), dpf2(0.55f))
                 .build();
     }
 
