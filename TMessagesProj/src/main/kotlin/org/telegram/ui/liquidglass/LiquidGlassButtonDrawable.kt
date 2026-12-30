@@ -100,6 +100,7 @@ class LiquidGlassButtonDrawable private constructor(
     private var cachedTop = Float.NaN
     private var cachedColor = 0
     private var cachedPressed = false
+    private var cachedPrefsRevision = -1
     private var cachedAgslShader: Shader? = null
     private var cachedFallbackGradient: Shader? = null
     private var cachedSheenGradient: Shader? = null
@@ -182,13 +183,16 @@ class LiquidGlassButtonDrawable private constructor(
     private fun ensureShaders(rect: RectF, dpr: Float, hardwareAccelerated: Boolean) {
         val w = rect.width()
         val h = rect.height()
-        val canUseAgsl = shouldUseAgsl(Build.VERSION.SDK_INT, hardwareAccelerated, agslAllowed) && w >= 2f && h >= 2f
+        val prefsRev = LiquidGlassPreferences.revision
+        val glassEnabled = LiquidGlassPreferences.enabled
+        val canUseAgsl = glassEnabled && shouldUseAgsl(Build.VERSION.SDK_INT, hardwareAccelerated, agslAllowed) && w >= 2f && h >= 2f
         if (w == cachedWidth &&
             h == cachedHeight &&
             rect.left == cachedLeft &&
             rect.top == cachedTop &&
             baseColor == cachedColor &&
             isPressedState == cachedPressed &&
+            prefsRev == cachedPrefsRevision &&
             (!canUseAgsl || cachedAgslShader != null)
         ) {
             return
@@ -199,7 +203,8 @@ class LiquidGlassButtonDrawable private constructor(
                 rect.left != cachedLeft ||
                 rect.top != cachedTop ||
                 baseColor != cachedColor ||
-                isPressedState != cachedPressed
+                isPressedState != cachedPressed ||
+                prefsRev != cachedPrefsRevision
 
         cachedWidth = w
         cachedHeight = h
@@ -207,52 +212,70 @@ class LiquidGlassButtonDrawable private constructor(
         cachedTop = rect.top
         cachedColor = baseColor
         cachedPressed = isPressedState
+        cachedPrefsRevision = prefsRev
 
         val lum = ColorUtils.calculateLuminance(baseColor)
         val isDarkSurface = lum < 0.35
         val baseAlpha = (Color.alpha(baseColor) / 255f).coerceIn(0f, 1f)
-        // Rich optical glass translucency (keeps text crisp and legible while showing liquid depth)
-        val glassAlpha = if (baseAlpha >= 0.85f) {
+        val rawGlassAlpha = if (baseAlpha >= 0.85f) {
             if (isPressedState) 0.90f else 0.78f
         } else {
             (baseAlpha * if (isPressedState) 1.15f else 1f).coerceIn(0.18f, 0.88f)
         }
+        val glassAlpha = if (glassEnabled) {
+            LiquidGlassPreferences.computeGlassAlpha(rawGlassAlpha)
+        } else {
+            baseAlpha
+        }
+        val rimScale = LiquidGlassPreferences.effectiveSpecularStrength().coerceIn(0f, 1.4f)
 
         if (geometryOrStyleChanged || cachedFallbackGradient == null) {
-            val brightenedBase = ColorUtils.blendARGB(baseColor, Color.WHITE, if (isPressedState) 0.16f else 0.08f)
-            val darkenedBase = ColorUtils.blendARGB(baseColor, Color.BLACK, if (isDarkSurface) 0.22f else 0.08f)
-            val topStop = ColorUtils.setAlphaComponent(brightenedBase, ((glassAlpha + 0.10f).coerceAtMost(0.95f) * 255).toInt())
-            val midStop = ColorUtils.setAlphaComponent(baseColor, (glassAlpha * 255).toInt())
-            val bottomStop = ColorUtils.setAlphaComponent(darkenedBase, ((glassAlpha + 0.05f).coerceAtMost(0.92f) * 255).toInt())
+            if (!glassEnabled) {
+                cachedFallbackGradient = LinearGradient(
+                    rect.left, rect.top, rect.left, rect.bottom,
+                    intArrayOf(baseColor, baseColor),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+                cachedSheenGradient = null
+                cachedRimGradient = null
+                cachedAgslShader = null
+            } else {
+                val brightenedBase = ColorUtils.blendARGB(baseColor, Color.WHITE, if (isPressedState) 0.16f else 0.08f)
+                val darkenedBase = ColorUtils.blendARGB(baseColor, Color.BLACK, if (isDarkSurface) 0.22f else 0.08f)
+                val topStop = ColorUtils.setAlphaComponent(brightenedBase, ((glassAlpha + 0.10f).coerceAtMost(0.95f) * 255).toInt())
+                val midStop = ColorUtils.setAlphaComponent(baseColor, (glassAlpha * 255).toInt())
+                val bottomStop = ColorUtils.setAlphaComponent(darkenedBase, ((glassAlpha + 0.05f).coerceAtMost(0.92f) * 255).toInt())
 
-            cachedFallbackGradient = LinearGradient(
-                rect.left, rect.top, rect.left, rect.bottom,
-                intArrayOf(topStop, midStop, bottomStop),
-                floatArrayOf(0f, 0.48f, 1f),
-                Shader.TileMode.CLAMP
-            )
+                cachedFallbackGradient = LinearGradient(
+                    rect.left, rect.top, rect.left, rect.bottom,
+                    intArrayOf(topStop, midStop, bottomStop),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP
+                )
 
-            cachedSheenGradient = LinearGradient(
-                rect.left, rect.top, rect.left, rect.top + h * 0.56f,
-                intArrayOf(
-                    Color.argb(if (isPressedState) 120 else 86, 255, 255, 255),
-                    Color.argb(14, 255, 255, 255),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.46f, 1f),
-                Shader.TileMode.CLAMP
-            )
+                cachedSheenGradient = LinearGradient(
+                    rect.left, rect.top, rect.left, rect.top + h * 0.56f,
+                    intArrayOf(
+                        Color.argb(((if (isPressedState) 120 else 86) * rimScale).toInt().coerceIn(0, 255), 255, 255, 255),
+                        Color.argb((14 * rimScale).toInt().coerceIn(0, 255), 255, 255, 255),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.46f, 1f),
+                    Shader.TileMode.CLAMP
+                )
 
-            cachedRimGradient = LinearGradient(
-                rect.left, rect.top, rect.left, rect.bottom,
-                intArrayOf(
-                    Color.argb(if (isPressedState) 235 else 198, 255, 255, 255),
-                    Color.argb(if (isDarkSurface) 52 else 78, 255, 255, 255),
-                    Color.argb(if (isPressedState) 150 else 118, 255, 255, 255)
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
-            )
+                cachedRimGradient = LinearGradient(
+                    rect.left, rect.top, rect.left, rect.bottom,
+                    intArrayOf(
+                        Color.argb(((if (isPressedState) 235 else 198) * rimScale).toInt().coerceIn(0, 255), 255, 255, 255),
+                        Color.argb(((if (isDarkSurface) 52 else 78) * rimScale).toInt().coerceIn(0, 255), 255, 255, 255),
+                        Color.argb(((if (isPressedState) 150 else 118) * rimScale).toInt().coerceIn(0, 255), 255, 255, 255)
+                    ),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
         }
 
         if (canUseAgsl) {
@@ -273,8 +296,8 @@ class LiquidGlassButtonDrawable private constructor(
                 rs.setFloatUniform(LightweightGlassUniforms.REFRACTIVE_INDEX, 1.24f)
                 rs.setFloatUniform(LightweightGlassUniforms.CHROMATIC_ABERRATION, if (isPressedState) 0.45f else 0.35f)
                 rs.setFloatUniform(LightweightGlassUniforms.LIGHT_DIRECTION, 0f, -1f)
-                rs.setFloatUniform(LightweightGlassUniforms.LIGHT_INTENSITY, if (isPressedState) 1.25f else 0.95f)
-                rs.setFloatUniform(LightweightGlassUniforms.FRESNEL_STRENGTH, 0.95f)
+                rs.setFloatUniform(LightweightGlassUniforms.LIGHT_INTENSITY, (if (isPressedState) 1.25f else 0.95f) * rimScale)
+                rs.setFloatUniform(LightweightGlassUniforms.FRESNEL_STRENGTH, 0.95f * rimScale)
                 rs.setFloatUniform(LightweightGlassUniforms.EDGE_ABSORPTION, 0.10f)
                 rs.setFloatUniform(LightweightGlassUniforms.SATURATION, 1.40f)
                 rs.setFloatUniform(
@@ -306,6 +329,7 @@ class LiquidGlassButtonDrawable private constructor(
         // Infer approximate pixel density safely without requiring Context
         val dpr = (canvas.density / 160f).takeIf { it >= 0.75f } ?: 2.75f
         val hw = canvas.isHardwareAccelerated
+        val glassEnabled = LiquidGlassPreferences.enabled
         ensureShaders(contentRect, dpr, hw)
 
         clipPath.reset()
@@ -318,7 +342,7 @@ class LiquidGlassButtonDrawable private constructor(
 
         // Base optical fill (AGSL ONLY on API 33+ hardware-accelerated Canvas, multi-stop glass gradient otherwise)
         fillPaint.alpha = alphaOverride
-        val useAgsl = shouldUseAgsl(Build.VERSION.SDK_INT, hw, agslAllowed) && cachedAgslShader != null
+        val useAgsl = glassEnabled && shouldUseAgsl(Build.VERSION.SDK_INT, hw, agslAllowed) && cachedAgslShader != null
         if (useAgsl) {
             fillPaint.shader = cachedAgslShader
             try {
@@ -333,6 +357,8 @@ class LiquidGlassButtonDrawable private constructor(
             fillPaint.shader = cachedFallbackGradient
             canvas.drawPath(clipPath, fillPaint)
         }
+
+        if (!glassEnabled) return
 
         // Subtle luminous top bevel sheen
         if (cachedSheenGradient != null) {

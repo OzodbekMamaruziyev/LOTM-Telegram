@@ -1,0 +1,234 @@
+package org.telegram.ui.liquidglass
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * Persistent, real-time preferences controlling LOTM's iOS 26+ Liquid Glass transparency,
+ * blur depth, water-glass ripple intensity, specular rim brilliance, and bottom dock bounce physics.
+ *
+ * Pure math helpers are safe on JVM unit tests (no Android framework calls required).
+ */
+object LiquidGlassPreferences {
+
+    private const val PREFS_NAME = "lotm_liquid_glass_prefs"
+
+    private const val KEY_ENABLED = "enabled"
+    private const val KEY_GLASS_TRANSPARENCY = "glass_transparency"
+    private const val KEY_BLUR_STRENGTH = "blur_strength"
+    private const val KEY_WATER_EFFECT_ENABLED = "water_effect_enabled"
+    private const val KEY_WATER_INTENSITY = "water_intensity"
+    private const val KEY_SPECULAR_RIM_STRENGTH = "specular_rim_strength"
+    private const val KEY_DOCK_PHYSICS_BOUNCE = "dock_physics_bounce"
+
+    const val DEFAULT_ENABLED = true
+    const val DEFAULT_GLASS_TRANSPARENCY = 0.58f
+    const val DEFAULT_BLUR_STRENGTH = 0.55f
+    const val DEFAULT_WATER_EFFECT_ENABLED = true
+    const val DEFAULT_WATER_INTENSITY = 1.0f
+    const val DEFAULT_SPECULAR_RIM_STRENGTH = 1.0f
+    const val DEFAULT_DOCK_PHYSICS_BOUNCE = true
+
+    private var prefs: SharedPreferences? = null
+
+    /** Observed by Jetpack Compose surfaces for immediate live updates on slider changes. */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    private var enabledState: Boolean = DEFAULT_ENABLED
+    private var glassTransparencyState: Float = DEFAULT_GLASS_TRANSPARENCY
+    private var blurStrengthState: Float = DEFAULT_BLUR_STRENGTH
+    private var waterEffectEnabledState: Boolean = DEFAULT_WATER_EFFECT_ENABLED
+    private var waterIntensityState: Float = DEFAULT_WATER_INTENSITY
+    private var specularRimStrengthState: Float = DEFAULT_SPECULAR_RIM_STRENGTH
+    private var dockPhysicsBounceState: Boolean = DEFAULT_DOCK_PHYSICS_BOUNCE
+
+    @JvmStatic
+    var enabled: Boolean
+        get() = enabledState
+        set(value) {
+            if (enabledState == value) return
+            enabledState = value
+            persistAndNotify { putBoolean(KEY_ENABLED, value) }
+        }
+
+    @JvmStatic
+    var glassTransparency: Float
+        get() = glassTransparencyState
+        set(value) {
+            val clamped = value.coerceIn(0f, 1f)
+            if (glassTransparencyState == clamped) return
+            glassTransparencyState = clamped
+            persistAndNotify { putFloat(KEY_GLASS_TRANSPARENCY, clamped) }
+        }
+
+    @JvmStatic
+    var blurStrength: Float
+        get() = blurStrengthState
+        set(value) {
+            val clamped = value.coerceIn(0f, 1f)
+            if (blurStrengthState == clamped) return
+            blurStrengthState = clamped
+            persistAndNotify { putFloat(KEY_BLUR_STRENGTH, clamped) }
+        }
+
+    @JvmStatic
+    var waterEffectEnabled: Boolean
+        get() = waterEffectEnabledState
+        set(value) {
+            if (waterEffectEnabledState == value) return
+            waterEffectEnabledState = value
+            persistAndNotify { putBoolean(KEY_WATER_EFFECT_ENABLED, value) }
+        }
+
+    @JvmStatic
+    var waterIntensity: Float
+        get() = waterIntensityState
+        set(value) {
+            val clamped = value.coerceIn(0f, 1.5f)
+            if (waterIntensityState == clamped) return
+            waterIntensityState = clamped
+            persistAndNotify { putFloat(KEY_WATER_INTENSITY, clamped) }
+        }
+
+    @JvmStatic
+    var specularRimStrength: Float
+        get() = specularRimStrengthState
+        set(value) {
+            val clamped = value.coerceIn(0.2f, 1.5f)
+            if (specularRimStrengthState == clamped) return
+            specularRimStrengthState = clamped
+            persistAndNotify { putFloat(KEY_SPECULAR_RIM_STRENGTH, clamped) }
+        }
+
+    @JvmStatic
+    var dockPhysicsBounce: Boolean
+        get() = dockPhysicsBounceState
+        set(value) {
+            if (dockPhysicsBounceState == value) return
+            dockPhysicsBounceState = value
+            persistAndNotify { putBoolean(KEY_DOCK_PHYSICS_BOUNCE, value) }
+        }
+
+    @JvmStatic
+    fun isEnabled(): Boolean = enabledState
+
+    @JvmStatic
+    fun setEnabledFlag(value: Boolean) {
+        enabled = value
+    }
+
+    @JvmStatic
+    fun init(context: Context) {
+        val sp = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = sp
+        enabledState = sp.getBoolean(KEY_ENABLED, DEFAULT_ENABLED)
+        glassTransparencyState = sp.getFloat(KEY_GLASS_TRANSPARENCY, DEFAULT_GLASS_TRANSPARENCY).coerceIn(0f, 1f)
+        blurStrengthState = sp.getFloat(KEY_BLUR_STRENGTH, DEFAULT_BLUR_STRENGTH).coerceIn(0f, 1f)
+        waterEffectEnabledState = sp.getBoolean(KEY_WATER_EFFECT_ENABLED, DEFAULT_WATER_EFFECT_ENABLED)
+        waterIntensityState = sp.getFloat(KEY_WATER_INTENSITY, DEFAULT_WATER_INTENSITY).coerceIn(0f, 1.5f)
+        specularRimStrengthState = sp.getFloat(KEY_SPECULAR_RIM_STRENGTH, DEFAULT_SPECULAR_RIM_STRENGTH).coerceIn(0.2f, 1.5f)
+        dockPhysicsBounceState = sp.getBoolean(KEY_DOCK_PHYSICS_BOUNCE, DEFAULT_DOCK_PHYSICS_BOUNCE)
+        revision++
+        notifyEngine()
+    }
+
+    @JvmStatic
+    fun resetToDefaults() {
+        enabledState = DEFAULT_ENABLED
+        glassTransparencyState = DEFAULT_GLASS_TRANSPARENCY
+        blurStrengthState = DEFAULT_BLUR_STRENGTH
+        waterEffectEnabledState = DEFAULT_WATER_EFFECT_ENABLED
+        waterIntensityState = DEFAULT_WATER_INTENSITY
+        specularRimStrengthState = DEFAULT_SPECULAR_RIM_STRENGTH
+        dockPhysicsBounceState = DEFAULT_DOCK_PHYSICS_BOUNCE
+        persistAndNotify {
+            putBoolean(KEY_ENABLED, enabledState)
+            putFloat(KEY_GLASS_TRANSPARENCY, glassTransparencyState)
+            putFloat(KEY_BLUR_STRENGTH, blurStrengthState)
+            putBoolean(KEY_WATER_EFFECT_ENABLED, waterEffectEnabledState)
+            putFloat(KEY_WATER_INTENSITY, waterIntensityState)
+            putFloat(KEY_SPECULAR_RIM_STRENGTH, specularRimStrengthState)
+            putBoolean(KEY_DOCK_PHYSICS_BOUNCE, dockPhysicsBounceState)
+        }
+    }
+
+    private fun persistAndNotify(editBlock: SharedPreferences.Editor.() -> Unit) {
+        prefs?.edit()?.apply {
+            editBlock()
+            apply()
+        }
+        revision++
+        notifyEngine()
+    }
+
+    private fun notifyEngine() {
+        runCatching {
+            org.telegram.utils.glass.GlassEngine.notifyCustomGlassSettingsChanged()
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun computeGlassAlpha(
+        baseAlpha: Float,
+        transparency: Float = glassTransparencyState,
+        isEnabled: Boolean = enabledState
+    ): Float {
+        if (!isEnabled) return baseAlpha.coerceIn(0f, 1f)
+        val factor = 1.0f - transparency.coerceIn(0f, 1f) * 0.80f
+        return (baseAlpha * factor).coerceIn(0.14f, 0.96f)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun computeBubbleAlpha(
+        baseAlpha: Int,
+        transparency: Float = glassTransparencyState,
+        isEnabled: Boolean = enabledState
+    ): Int {
+        if (!isEnabled) return baseAlpha.coerceIn(0, 255)
+        val factor = 1.0f - transparency.coerceIn(0f, 1f) * 0.30f
+        return (baseAlpha * factor).toInt().coerceIn(0, 255)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun effectiveWaterIntensity(
+        isEnabled: Boolean = enabledState,
+        waterEnabled: Boolean = waterEffectEnabledState,
+        intensity: Float = waterIntensityState
+    ): Float {
+        if (!isEnabled || !waterEnabled) return 0f
+        return intensity.coerceIn(0f, 1.5f)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun effectiveSpecularStrength(
+        isEnabled: Boolean = enabledState,
+        rim: Float = specularRimStrengthState
+    ): Float {
+        if (!isEnabled) return 0f
+        return rim.coerceIn(0.2f, 1.5f)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun dockBlurRadiusDp(
+        blur: Float = blurStrengthState,
+        isEnabled: Boolean = enabledState
+    ): Float {
+        if (!isEnabled || blur <= 0.02f) return 0f
+        return 2f + 18f * blur.coerceIn(0f, 1f)
+    }
+
+    @JvmStatic
+    fun summarySubtitle(): String {
+        if (!enabledState) return "O‘chirilgan"
+        return "Shaffoflik ${(glassTransparencyState * 100).toInt()}% • Suv effekti ${(effectiveWaterIntensity() * 100).toInt()}%"
+    }
+}

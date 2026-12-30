@@ -595,7 +595,18 @@ public class MessageDrawable extends Drawable {
             Drawable background = getBackgroundDrawable();
             if (background != null) {
                 background.setBounds(bounds);
-                background.draw(canvas);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && alpha > 16) {
+                    final int glassA = org.telegram.ui.liquidglass.LiquidGlassPreferences.computeBubbleAlpha(alpha);
+                    background.setAlpha(glassA);
+                    background.draw(canvas);
+                    background.setAlpha(alpha);
+                    AndroidUtilities.rectTmp.set(bounds.left + dp(5), bounds.top + dp(2), bounds.right - dp(5), bounds.bottom - dp(2));
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas, AndroidUtilities.rectTmp, dp(SharedConfig.bubbleRadius), Theme.isCurrentThemeDark(), (alpha / 255f) * 0.42f, false
+                    );
+                } else {
+                    background.draw(canvas);
+                }
                 return;
             }
         }
@@ -649,11 +660,23 @@ public class MessageDrawable extends Drawable {
             generatePath(path, bounds, padding, rad, smallRad, nearRad, top, drawFullBottom, drawFullTop, paintToUse != null);
         }
 
-        canvas.drawPath(path, p);
+        if (paintToUse == null && paint.getStyle() == Paint.Style.FILL && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && alpha > 16) {
+            final int savedA = p.getAlpha();
+            p.setAlpha(org.telegram.ui.liquidglass.LiquidGlassPreferences.computeBubbleAlpha(savedA));
+            canvas.drawPath(path, p);
+            p.setAlpha(savedA);
+        } else {
+            canvas.drawPath(path, p);
+        }
         if (gradientShader != null && isSelected && paintToUse == null) {
             int color = getColor(Theme.key_chat_outBubbleGradientSelectedOverlay);
             selectedPaint.setColor(ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha / 255f)));
             canvas.drawPath(path, selectedPaint);
+        }
+        if (paintToUse == null && paint.getStyle() == Paint.Style.FILL && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && alpha > 16) {
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassPathOverlay(
+                canvas, path, bounds, Theme.isCurrentThemeDark(), (alpha / 255f) * 0.45f
+            );
         }
     }
 

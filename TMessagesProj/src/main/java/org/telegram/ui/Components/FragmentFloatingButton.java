@@ -98,6 +98,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             iBlur3Background.setStrokeWidth(dpf2(0.4f), dpf2(0.4f));
             iBlur3Background.setRadius(dp(18));
             iBlur3Background.setPadding(dp(5.66f));
+            iBlur3Background.setLiquidGlassEffectAllowed();
         }
 
         updateColors();

@@ -5217,7 +5217,17 @@ public class Theme {
             new int[][] { StateSet.WILD_CARD },
             new int[] { rippleColor }
         );
-        return new BaseCell.RippleDrawableSafe(colorStateList, createRoundRectDrawable(dp(topRad), dp(bottomRad), color), maskDrawable);
+        final Drawable bg;
+        if (Color.alpha(color) > 0 && (topRad > 0 || bottomRad > 0)) {
+            final float tr = dp(topRad);
+            final float br = dp(bottomRad);
+            bg = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(
+                color, new float[]{tr, tr, tr, tr, br, br, br, br}, 0
+            );
+        } else {
+            bg = createRoundRectDrawable(dp(topRad), dp(bottomRad), color);
+        }
+        return new BaseCell.RippleDrawableSafe(colorStateList, bg, maskDrawable);
     }
 
     public static Drawable createRadSelectorDrawable(int color, int topLeftRad, int topRightRad, int bottomRightRad, int bottomLeftRad) {

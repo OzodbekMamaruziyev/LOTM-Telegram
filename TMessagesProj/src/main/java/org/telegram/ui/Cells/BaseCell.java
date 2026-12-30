@@ -135,8 +135,41 @@ public abstract class BaseCell extends ViewGroup {
     }
 
     public static class RippleDrawableSafe extends RippleDrawable {
+        private static final long RIPPLE_DURATION_MS = 460L;
+        private final boolean hasOwnWaterRipple;
+        private boolean isPressedState;
+        private float hotspotX = Float.NaN;
+        private float hotspotY = Float.NaN;
+        private long rippleStartMs = 0L;
+
         public RippleDrawableSafe(@NonNull ColorStateList color, @Nullable Drawable content, @Nullable Drawable mask) {
             super(color, content, mask);
+            hasOwnWaterRipple = content instanceof org.telegram.ui.liquidglass.LiquidGlassButtonDrawable;
+        }
+
+        @Override
+        public void setHotspot(float x, float y) {
+            hotspotX = x;
+            hotspotY = y;
+            super.setHotspot(x, y);
+        }
+
+        @Override
+        protected boolean onStateChange(@NonNull int[] stateSet) {
+            boolean pressed = false;
+            for (int s : stateSet) {
+                if (s == android.R.attr.state_pressed) {
+                    pressed = true;
+                    break;
+                }
+            }
+            if (pressed != isPressedState) {
+                if (!isPressedState && pressed && !hasOwnWaterRipple) {
+                    rippleStartMs = android.os.SystemClock.uptimeMillis();
+                }
+                isPressedState = pressed;
+            }
+            return super.onStateChange(stateSet);
         }
 
         @Override
@@ -144,6 +177,36 @@ public abstract class BaseCell extends ViewGroup {
             final int save = canvas.save();
             try {
                 super.draw(canvas);
+                if (!hasOwnWaterRipple && rippleStartMs > 0L
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.effectiveWaterIntensity() > 0.01f) {
+                    long elapsed = android.os.SystemClock.uptimeMillis() - rippleStartMs;
+                    if (elapsed >= 0L && elapsed < RIPPLE_DURATION_MS) {
+                        android.graphics.Rect b = getBounds();
+                        if (b.width() > 4 && b.height() > 4) {
+                            float cx = (!Float.isNaN(hotspotX) && hotspotX >= b.left && hotspotX <= b.right)
+                                ? hotspotX : b.exactCenterX();
+                            float cy = (!Float.isNaN(hotspotY) && hotspotY >= b.top && hotspotY <= b.bottom)
+                                ? hotspotY : b.exactCenterY();
+                            float maxR = Math.min(Math.max(b.width(), b.height()) * 0.75f, org.telegram.messenger.AndroidUtilities.dp(150));
+                            canvas.save();
+                            canvas.clipRect(b);
+                            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                                canvas,
+                                cx,
+                                cy,
+                                maxR,
+                                elapsed / (float) RIPPLE_DURATION_MS,
+                                0xFF7FD9FF,
+                                org.telegram.ui.ActionBar.Theme.isCurrentThemeDark(),
+                                0.75f
+                            );
+                            canvas.restore();
+                            invalidateSelf();
+                        }
+                    } else if (elapsed >= RIPPLE_DURATION_MS) {
+                        rippleStartMs = 0L;
+                    }
+                }
             } catch (Exception e) {
                 FileLog.e("probably forgot to put setCallback", e);
             } finally {

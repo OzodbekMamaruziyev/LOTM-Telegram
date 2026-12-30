@@ -6,6 +6,7 @@ import android.graphics.Paint as AndroidPaint
 import android.graphics.Path as AndroidPath
 import android.graphics.RectF as AndroidRectF
 import android.os.Build
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -23,10 +24,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -59,6 +62,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -76,6 +80,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -125,7 +130,26 @@ fun FloatingBottomNavBar(
     val scope = rememberCoroutineScope()
     val textMeasurer = rememberTextMeasurer()
 
-    val style = remember(isDark) { LiquidGlassDefaults.dockBar(isDark) }
+    val prefsRevision = LiquidGlassPreferences.revision
+    val baseStyle = remember(isDark) { LiquidGlassDefaults.dockBar(isDark) }
+    val effectiveStyle = remember(isDark, prefsRevision) {
+        val rimScale = LiquidGlassPreferences.effectiveSpecularStrength().coerceAtLeast(0.1f)
+        val alphaTarget = if (LiquidGlassPreferences.enabled) {
+            LiquidGlassPreferences.computeGlassAlpha(baseStyle.glassColor.alpha.coerceAtLeast(if (isDark) 0.45f else 0.72f))
+                .coerceIn(if (isDark) 0.10f else 0.18f, if (isDark) 0.72f else 0.92f)
+        } else {
+            if (isDark) 0.88f else 0.95f
+        }
+        baseStyle.copy(
+            glassColor = baseStyle.glassColor.copy(alpha = alphaTarget),
+            lightIntensity = baseStyle.lightIntensity * rimScale,
+            fresnelStrength = baseStyle.fresnelStrength * rimScale
+        )
+    }
+    val dockBlurPx = remember(prefsRevision, recordDensity.density) {
+        LiquidGlassPreferences.dockBlurRadiusDp() * recordDensity.density
+    }
+
     val dockHeightPx = with(density) { LiquidGlassDefaults.DockHeight.toPx() }
     val trackPaddingPx = with(density) { LiquidGlassDefaults.DockTrackPadding.toPx() }
     val verticalBreathingPx = with(density) { 16.dp.toPx() }
@@ -146,8 +170,35 @@ fun FloatingBottomNavBar(
     var isPressed by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
     var isTapTraveling by remember { mutableStateOf(false) }
+    var isFlinging by remember { mutableStateOf(false) }
+    var activeFlingJob by remember { mutableStateOf<Job?>(null) }
     var lastHapticTabIndex by remember { mutableIntStateOf(selectedIndex) }
     var initialized by remember { mutableStateOf(false) }
+
+    val wallImpactSquash = remember { Animatable(0f) }
+    val dockRecoilX = remember { Animatable(0f) }
+    var wallRippleWall by remember { mutableIntStateOf(0) }
+    var wallRippleStartMs by remember { mutableLongStateOf(0L) }
+    var wallRippleProgress by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(wallRippleStartMs) {
+        if (wallRippleStartMs <= 0L) return@LaunchedEffect
+        val durationMs = 520L
+        while (true) {
+            var finished = false
+            withFrameNanos {
+                val elapsed = android.os.SystemClock.uptimeMillis() - wallRippleStartMs
+                if (elapsed >= durationMs) {
+                    wallRippleProgress = 0f
+                    wallRippleStartMs = 0L
+                    finished = true
+                } else {
+                    wallRippleProgress = LiquidGlassPaintHelper.computeRippleProgress(elapsed, durationMs)
+                }
+            }
+            if (finished) break
+        }
+    }
 
     val safeSelectedIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
     val trackWidthPx = (dockWidthPx - trackPaddingPx * 2f).coerceAtLeast(1f)
@@ -162,8 +213,8 @@ fun FloatingBottomNavBar(
         }
     }
 
-    LaunchedEffect(safeSelectedIndex, tabWidthPx, isDragging) {
-        if (!initialized || isDragging || dockWidthPx <= 0f) return@LaunchedEffect
+    LaunchedEffect(safeSelectedIndex, tabWidthPx, isDragging, isFlinging) {
+        if (!initialized || isDragging || isFlinging || dockWidthPx <= 0f) return@LaunchedEffect
         val target = safeSelectedIndex * tabWidthPx
         val dist = abs(target - jellyPhysics.leadingOffset)
         if (dist > 2f) {
@@ -176,14 +227,14 @@ fun FloatingBottomNavBar(
         }
     }
 
-    LaunchedEffect(pagerScrollPosition, tabWidthPx, isDragging, isTapTraveling) {
-        if (pagerScrollPosition != null && initialized && !isDragging && !isTapTraveling && dockWidthPx > 0f) {
+    LaunchedEffect(pagerScrollPosition, tabWidthPx, isDragging, isTapTraveling, isFlinging) {
+        if (pagerScrollPosition != null && initialized && !isDragging && !isTapTraveling && !isFlinging && dockWidthPx > 0f) {
             val clamped = pagerScrollPosition.coerceIn(0f, tabs.lastIndex.toFloat())
             jellyPhysics.animateToTab(scope, clamped * tabWidthPx)
         }
     }
 
-    val isInteracting = isPressed || isDragging || isTapTraveling
+    val isInteracting = isPressed || isDragging || isTapTraveling || isFlinging
     val lift by animateFloatAsState(
         targetValue = if (isInteracting) 1f else 0f,
         animationSpec = if (isInteracting) {
@@ -215,6 +266,7 @@ fun FloatingBottomNavBar(
                 clip = false
                 scaleX = barScale
                 scaleY = barScale
+                translationX = dockRecoilX.value
             }
             .onSizeChanged { size ->
                 dockWidthPx = size.width.toFloat()
@@ -228,6 +280,13 @@ fun FloatingBottomNavBar(
                     if (!downInDockY || dockWidthPx <= 0f) {
                         return@awaitEachGesture
                     }
+
+                    activeFlingJob?.cancel()
+                    activeFlingJob = null
+                    isFlinging = false
+
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
 
                     down.consume()
                     isPressed = true
@@ -257,10 +316,12 @@ fun FloatingBottomNavBar(
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                         if (!change.pressed) {
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             change.consume()
                             longPressJob.cancel()
                             break
                         }
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
                         if (longPressTriggered) {
                             change.consume()
                             continue
@@ -299,6 +360,78 @@ fun FloatingBottomNavBar(
                     if (longPressTriggered) {
                         isDragging = false
                         isPressed = false
+                        return@awaitEachGesture
+                    }
+
+                    val minOffset = 0f
+                    val maxOffset = (tabs.size - 1) * tabWidthPx
+                    val vx = velocityTracker.calculateVelocity().x.coerceIn(
+                        -LiquidGlassFlingMath.MAX_FLING_VELOCITY_PX_PER_SEC,
+                        LiquidGlassFlingMath.MAX_FLING_VELOCITY_PX_PER_SEC
+                    )
+                    val minFlingVel = LiquidGlassFlingMath.FLING_MIN_VELOCITY_DP_PER_SEC * recordDensity.density
+
+                    if (dragged && LiquidGlassPreferences.dockPhysicsBounce && tabs.size > 1 && abs(vx) >= minFlingVel) {
+                        isDragging = false
+                        isPressed = false
+                        isFlinging = true
+                        activeFlingJob = scope.launch {
+                            var pos = jellyPhysics.leadingOffset.coerceIn(minOffset, maxOffset)
+                            var vel = vx
+                            var prevFrameNanos = 0L
+                            var elapsedTotal = 0f
+                            while (true) {
+                                var keepGoing = true
+                                withFrameNanos { frameNanos ->
+                                    val dt = if (prevFrameNanos == 0L) {
+                                        1f / 120f
+                                    } else {
+                                        ((frameNanos - prevFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.032f)
+                                    }
+                                    prevFrameNanos = frameNanos
+                                    elapsedTotal += dt
+
+                                    val step = LiquidGlassFlingMath.stepFling(pos, vel, dt, minOffset, maxOffset)
+                                    pos = step.position
+                                    vel = step.velocity
+                                    jellyPhysics.setFlingPosition(scope, pos, vel)
+
+                                    if (step.bouncedWall != 0) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val impactNorm = (step.impactSpeed / (1800f * recordDensity.density)).coerceIn(0.28f, 1f)
+                                        wallRippleWall = step.bouncedWall
+                                        wallRippleStartMs = android.os.SystemClock.uptimeMillis()
+                                        scope.launch {
+                                            wallImpactSquash.snapTo(impactNorm)
+                                            wallImpactSquash.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                                        }
+                                        scope.launch {
+                                            dockRecoilX.snapTo(step.bouncedWall * 4.5f * recordDensity.density * impactNorm)
+                                            dockRecoilX.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 480f))
+                                        }
+                                    }
+
+                                    val hoveredTab = (pos / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                                    if (hoveredTab != lastHapticTabIndex) {
+                                        lastHapticTabIndex = hoveredTab
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+
+                                    if (abs(vel) < LiquidGlassFlingMath.FLING_STOP_VELOCITY_PX_PER_SEC || elapsedTotal >= 2.6f) {
+                                        keepGoing = false
+                                    }
+                                }
+                                if (!keepGoing) break
+                            }
+
+                            val stoppedTab = (pos / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
+                            jellyPhysics.animateToTab(scope, stoppedTab * tabWidthPx)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTabSelected(stoppedTab)
+                            delay(180L)
+                            isFlinging = false
+                            activeFlingJob = null
+                        }
                         return@awaitEachGesture
                     }
 
@@ -354,13 +487,14 @@ fun FloatingBottomNavBar(
                 addRoundRect(RoundRect(dockRect, CornerRadius(dockRadius, dockRadius)))
             }
 
-            // Compute active lens geometry with jelly squash-and-stretch + clamped horizontal expansion
+            // Compute active lens geometry with jelly squash-and-stretch + wall impact compression + clamped horizontal expansion
             val jelly = jellyPhysics.squashStretch(tabWidthPx)
+            val squash = wallImpactSquash.value
             val (baseLeft, baseRight) = jellyPhysics.visualBounds(tabWidthPx)
             val rawLensLeft = trackPaddingPx + baseLeft
             val rawLensRight = trackPaddingPx + baseRight
             val baseCenterX = (rawLensLeft + rawLensRight) * 0.5f
-            val baseHalfW = ((rawLensRight - rawLensLeft) * 0.5f) * jelly.scaleX
+            val baseHalfW = ((rawLensRight - rawLensLeft) * 0.5f) * jelly.scaleX * (1f - 0.18f * squash)
 
             // Horizontal expansion ±12dp * lift, strictly clamped by roomLeft / roomRight inside dock
             val roomLeft = (baseCenterX - baseHalfW - trackPaddingPx).coerceAtLeast(0f)
@@ -375,7 +509,7 @@ fun FloatingBottomNavBar(
             val basePillTop = dockTop + trackPaddingPx
             val basePillBottom = dockBottom - trackPaddingPx
             val basePillCenterY = (basePillTop + basePillBottom) * 0.5f
-            val basePillHalfH = ((basePillBottom - basePillTop) * 0.5f) * jelly.scaleY
+            val basePillHalfH = ((basePillBottom - basePillTop) * 0.5f) * jelly.scaleY * (1f + 0.18f * squash)
             val lensTop = basePillCenterY - basePillHalfH - lensOverhangYPx * lift
             val lensBottom = basePillCenterY + basePillHalfH + lensOverhangYPx * lift
             val lensRect = Rect(lensLeft, lensTop, lensRight.coerceAtLeast(lensLeft + 4f), lensBottom.coerceAtLeast(lensTop + 4f))
@@ -426,7 +560,7 @@ fun FloatingBottomNavBar(
 
             // Pre-record dockGlassLayer outside drawBaseDockLayers to avoid nested GraphicsLayer.record calls
             var hasDockGlassLayer = false
-            if (isHwCanvas && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveBackdrop) {
+            if (LiquidGlassPreferences.enabled && isHwCanvas && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hasLiveBackdrop) {
                 val glassEffect = LiquidGlassShaders.createLightweightGlassEffect(
                     widthPx = dockRect.width,
                     heightPx = dockRect.height,
@@ -434,8 +568,8 @@ fun FloatingBottomNavBar(
                     originY = dockRect.top,
                     dpr = recordDensity.density,
                     cornerRadiusPx = dockRadius,
-                    style = style,
-                    blurRadiusPx = 9f * recordDensity.density
+                    style = effectiveStyle,
+                    blurRadiusPx = dockBlurPx
                 )
                 if (glassEffect != null) {
                     hasDockGlassLayer = runCatching {
@@ -453,7 +587,7 @@ fun FloatingBottomNavBar(
 
             // Helper lambda to render Layers 1 + 1.5 + 2
             val drawBaseDockLayers: DrawScope.() -> Unit = {
-                // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL + subtle blur on API 33+ HW canvas, fallback below) ===
+                // === LAYER 1: Dock capsule background (LIGHTWEIGHT_GLASS_AGSL + configurable blur on API 33+ HW canvas, fallback below) ===
                 drawDockCapsuleShadow(dockRect, dockRadius, isDark)
                 if (hasDockGlassLayer) {
                     runCatching {
@@ -461,25 +595,36 @@ fun FloatingBottomNavBar(
                             drawLayer(dockGlassLayer)
                         }
                     }.onFailure {
-                        drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
+                        drawDockCapsuleFallback(dockRect, dockRadius, isDark, effectiveStyle)
                     }
                 } else {
-                    drawDockCapsuleFallback(dockRect, dockRadius, isDark, style)
+                    drawDockCapsuleFallback(dockRect, dockRadius, isDark, effectiveStyle)
                 }
                 // Crisp subtle outer rim hairline
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        if (isDark) {
-                            listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.14f))
-                        } else {
-                            listOf(Color.White.copy(alpha = 0.90f), Color.Black.copy(alpha = 0.06f), Color.White.copy(alpha = 0.55f))
-                        }
-                    ),
-                    topLeft = dockRect.topLeft,
-                    size = dockRect.size,
-                    cornerRadius = CornerRadius(dockRadius, dockRadius),
-                    style = Stroke(width = 0.85.dp.toPx())
-                )
+                val rimMult = LiquidGlassPreferences.effectiveSpecularStrength().coerceIn(0f, 1.35f)
+                if (rimMult > 0.05f) {
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            if (isDark) {
+                                listOf(
+                                    Color.White.copy(alpha = (0.28f * rimMult).coerceAtMost(0.75f)),
+                                    Color.White.copy(alpha = (0.06f * rimMult).coerceAtMost(0.25f)),
+                                    Color.White.copy(alpha = (0.14f * rimMult).coerceAtMost(0.45f))
+                                )
+                            } else {
+                                listOf(
+                                    Color.White.copy(alpha = (0.90f * rimMult).coerceAtMost(1f)),
+                                    Color.Black.copy(alpha = 0.06f),
+                                    Color.White.copy(alpha = (0.55f * rimMult).coerceAtMost(0.95f))
+                                )
+                            }
+                        ),
+                        topLeft = dockRect.topLeft,
+                        size = dockRect.size,
+                        cornerRadius = CornerRadius(dockRadius, dockRadius),
+                        style = Stroke(width = 0.85.dp.toPx())
+                    )
+                }
 
                 // === LAYER 1.5: Soft resting depth pill under active Liquid Glass lens ===
                 if (restingPillOpacity > 0.005f) {
@@ -532,7 +677,7 @@ fun FloatingBottomNavBar(
                 }
             }
 
-            // Always render active Liquid Glass lens (softer at rest, lifted & magnified during touch/drag/travel)
+            // Always render active Liquid Glass lens (softer at rest, lifted & magnified during touch/drag/travel/fling)
             val lensVisibility = (0.76f + 0.24f * lift).coerceIn(0f, 1f)
             val lensInteraction = (0.34f + 0.66f * lift).coerceIn(0f, 1f)
             val restingShadowOffset = 2.5.dp.toPx()
@@ -565,24 +710,26 @@ fun FloatingBottomNavBar(
                     )
 
                     // === LAYER 3: Crystal-clear refractive lens ABOVE icons (active at rest & lifted) ===
-                    drawLiquidGlassLiftedLensOverlay(
-                        lensRect = activeLensRect,
-                        lensRadius = activeLensRadius,
-                        lensPath = activeLensPath,
-                        backdropLayer = if (hasLiveBackdrop) backdropLayer else null,
-                        dockCompositeLayer = dockCompositeLayer,
-                        lensBackdropLayer = lensBackdropLayer,
-                        lensCompositeLayer = lensCompositeLayer,
-                        intSize = intSize,
-                        dpr = recordDensity.density,
-                        style = style,
-                        isDark = isDark,
-                        lift = lensVisibility,
-                        interactionIntensity = lensInteraction,
-                        dockRect = dockRect,
-                        recordDensity = recordDensity,
-                        recordLayoutDirection = recordLayoutDirection
-                    )
+                    if (LiquidGlassPreferences.enabled) {
+                        drawLiquidGlassLiftedLensOverlay(
+                            lensRect = activeLensRect,
+                            lensRadius = activeLensRadius,
+                            lensPath = activeLensPath,
+                            backdropLayer = if (hasLiveBackdrop) backdropLayer else null,
+                            dockCompositeLayer = dockCompositeLayer,
+                            lensBackdropLayer = lensBackdropLayer,
+                            lensCompositeLayer = lensCompositeLayer,
+                            intSize = intSize,
+                            dpr = recordDensity.density,
+                            style = effectiveStyle,
+                            isDark = isDark,
+                            lift = lensVisibility,
+                            interactionIntensity = lensInteraction,
+                            dockRect = dockRect,
+                            recordDensity = recordDensity,
+                            recordLayoutDirection = recordLayoutDirection
+                        )
+                    }
 
                     // === LAYER 4 (Upper inner shadow — deflated inward by 1.25dp) ===
                     drawLensInnerShadow(
@@ -594,6 +741,30 @@ fun FloatingBottomNavBar(
                     )
                 } else {
                     drawBaseDockLayers()
+                    if (LiquidGlassPreferences.enabled) {
+                        drawLiquidGlassLiftedLensOverlay(
+                            lensRect = activeLensRect,
+                            lensRadius = activeLensRadius,
+                            lensPath = activeLensPath,
+                            backdropLayer = null,
+                            dockCompositeLayer = dockCompositeLayer,
+                            lensBackdropLayer = lensBackdropLayer,
+                            lensCompositeLayer = lensCompositeLayer,
+                            intSize = intSize,
+                            dpr = recordDensity.density,
+                            style = effectiveStyle,
+                            isDark = isDark,
+                            lift = lensVisibility,
+                            interactionIntensity = lensInteraction,
+                            dockRect = dockRect,
+                            recordDensity = recordDensity,
+                            recordLayoutDirection = recordLayoutDirection
+                        )
+                    }
+                }
+            } else {
+                drawBaseDockLayers()
+                if (LiquidGlassPreferences.enabled) {
                     drawLiquidGlassLiftedLensOverlay(
                         lensRect = activeLensRect,
                         lensRadius = activeLensRadius,
@@ -604,7 +775,7 @@ fun FloatingBottomNavBar(
                         lensCompositeLayer = lensCompositeLayer,
                         intSize = intSize,
                         dpr = recordDensity.density,
-                        style = style,
+                        style = effectiveStyle,
                         isDark = isDark,
                         lift = lensVisibility,
                         interactionIntensity = lensInteraction,
@@ -613,26 +784,28 @@ fun FloatingBottomNavBar(
                         recordLayoutDirection = recordLayoutDirection
                     )
                 }
-            } else {
-                drawBaseDockLayers()
-                drawLiquidGlassLiftedLensOverlay(
-                    lensRect = activeLensRect,
-                    lensRadius = activeLensRadius,
-                    lensPath = activeLensPath,
-                    backdropLayer = null,
-                    dockCompositeLayer = dockCompositeLayer,
-                    lensBackdropLayer = lensBackdropLayer,
-                    lensCompositeLayer = lensCompositeLayer,
-                    intSize = intSize,
-                    dpr = recordDensity.density,
-                    style = style,
-                    isDark = isDark,
-                    lift = lensVisibility,
-                    interactionIntensity = lensInteraction,
-                    dockRect = dockRect,
-                    recordDensity = recordDensity,
-                    recordLayoutDirection = recordLayoutDirection
-                )
+            }
+
+            // Elastic wall-impact water ripple splash inside the dock capsule
+            if (wallRippleProgress > 0f && LiquidGlassPreferences.effectiveWaterIntensity() > 0.01f) {
+                val impactX = if (wallRippleWall < 0) {
+                    dockRect.left + trackPaddingPx
+                } else {
+                    dockRect.right - trackPaddingPx
+                }
+                val impactY = (dockTop + dockBottom) * 0.5f
+                clipPath(dockPath) {
+                    LiquidGlassPaintHelper.drawWaterTouchRipple(
+                        drawContext.canvas.nativeCanvas,
+                        impactX,
+                        impactY,
+                        dockHeightPx * 1.15f,
+                        wallRippleProgress,
+                        accentColor.toArgb(),
+                        isDark,
+                        0.95f
+                    )
+                }
             }
         }
     }

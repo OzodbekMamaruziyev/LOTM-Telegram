@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /**
@@ -186,6 +188,128 @@ class LiquidGlassJellyPhysics(
                 )
             )
         }
+    }
+
+    fun setFlingPosition(scope: CoroutineScope, offset: Float, velocity: Float) {
+        if (abs(velocity) > 1f) {
+            lastTravelDirection = sign(velocity)
+        }
+        scope.launch {
+            leadingOffsetAnim.snapTo(offset)
+        }
+        scope.launch {
+            trailingOffsetAnim.animateTo(
+                targetValue = offset,
+                animationSpec = spring(
+                    dampingRatio = 0.62f,
+                    stiffness = 240f
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Pure rigid-body momentum fling + viscous/Coulomb friction + elastic wall-bounce engine
+ * for the floating Liquid Glass bottom dock puck. Safe on pure JVM unit tests.
+ */
+object LiquidGlassFlingMath {
+    const val FLING_MIN_VELOCITY_DP_PER_SEC = 95f
+    const val FLING_STOP_VELOCITY_PX_PER_SEC = 85f
+    const val FLING_VISCOUS_DRAG = 2.35f
+    const val FLING_COULOMB_FRICTION = 260f
+    const val WALL_RESTITUTION = 0.72f
+    const val MAX_FLING_VELOCITY_PX_PER_SEC = 6800f
+
+    data class FlingStepResult(
+        val position: Float,
+        val velocity: Float,
+        val bouncedWall: Int,
+        val impactSpeed: Float
+    )
+
+    data class FlingOutcome(
+        val finalOffset: Float,
+        val stoppedTab: Int,
+        val bounceCount: Int
+    )
+
+    fun stepFling(
+        position: Float,
+        velocity: Float,
+        dtSec: Float,
+        minOffset: Float,
+        maxOffset: Float,
+        viscousDrag: Float = FLING_VISCOUS_DRAG,
+        coulombFriction: Float = FLING_COULOMB_FRICTION,
+        restitution: Float = WALL_RESTITUTION
+    ): FlingStepResult {
+        if (maxOffset <= minOffset) {
+            return FlingStepResult(minOffset, 0f, 0, 0f)
+        }
+        val dt = dtSec.coerceIn(0.001f, 0.032f)
+        var x = position + velocity * dt
+        var v = velocity
+        var bouncedWall = 0
+        var impactSpeed = 0f
+
+        var iter = 0
+        while (iter < 4 && (x < minOffset || x > maxOffset)) {
+            if (x < minOffset) {
+                impactSpeed = maxOf(impactSpeed, abs(v))
+                x = minOffset + (minOffset - x)
+                v = abs(v) * restitution
+                bouncedWall = -1
+            } else if (x > maxOffset) {
+                impactSpeed = maxOf(impactSpeed, abs(v))
+                x = maxOffset - (x - maxOffset)
+                v = -abs(v) * restitution
+                bouncedWall = 1
+            }
+            iter++
+        }
+
+        x = x.coerceIn(minOffset, maxOffset)
+        v *= exp((-viscousDrag * dt).toDouble()).toFloat()
+        val frictionDrop = coulombFriction * dt
+        v = if (abs(v) <= frictionDrop) 0f else v - sign(v) * frictionDrop
+
+        return FlingStepResult(
+            position = x,
+            velocity = v,
+            bouncedWall = bouncedWall,
+            impactSpeed = impactSpeed
+        )
+    }
+
+    fun simulateFlingToRest(
+        startOffset: Float,
+        initialVelocity: Float,
+        minOffset: Float,
+        maxOffset: Float,
+        tabWidth: Float,
+        tabCount: Int,
+        dtSec: Float = 1f / 120f
+    ): FlingOutcome {
+        var x = startOffset.coerceIn(minOffset, maxOffset)
+        var v = initialVelocity.coerceIn(-MAX_FLING_VELOCITY_PX_PER_SEC, MAX_FLING_VELOCITY_PX_PER_SEC)
+        var bounces = 0
+        var elapsed = 0f
+
+        while (abs(v) >= FLING_STOP_VELOCITY_PX_PER_SEC && elapsed < 3.0f) {
+            val step = stepFling(x, v, dtSec, minOffset, maxOffset)
+            x = step.position
+            v = step.velocity
+            if (step.bouncedWall != 0) bounces++
+            elapsed += dtSec
+        }
+
+        val stoppedTab = if (tabWidth > 0f && tabCount > 0) {
+            ((x - minOffset) / tabWidth).roundToInt().coerceIn(0, tabCount - 1)
+        } else {
+            0
+        }
+        return FlingOutcome(finalOffset = x, stoppedTab = stoppedTab, bounceCount = bounces)
     }
 }
 

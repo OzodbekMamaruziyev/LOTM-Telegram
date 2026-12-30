@@ -168,4 +168,91 @@ class LiquidGlassShaderContractTest {
         assertEquals(0.5f, LiquidGlassPaintHelper.computeRippleProgress(260L, 520L), 1e-4f)
         assertEquals(1f, LiquidGlassPaintHelper.computeRippleProgress(999L, 520L), 1e-4f)
     }
+
+    @Test
+    fun liquidGlassPreferencesComputeAlphaAndWaterBounds() {
+        try {
+            LiquidGlassPreferences.resetToDefaults()
+            assertEquals(true, LiquidGlassPreferences.enabled)
+            assertEquals(0.58f, LiquidGlassPreferences.glassTransparency, 1e-4f)
+            assertEquals(0.55f, LiquidGlassPreferences.blurStrength, 1e-4f)
+            assertEquals(1.0f, LiquidGlassPreferences.effectiveWaterIntensity(), 1e-4f)
+
+            // Disabled returns base alphas unmodified and 0 water/blur/specular
+            assertEquals(0.80f, LiquidGlassPreferences.computeGlassAlpha(0.80f, transparency = 0.90f, isEnabled = false), 1e-4f)
+            assertEquals(255, LiquidGlassPreferences.computeBubbleAlpha(255, transparency = 0.90f, isEnabled = false))
+            assertEquals(0f, LiquidGlassPreferences.effectiveWaterIntensity(isEnabled = false, waterEnabled = true, intensity = 1.2f), 1e-4f)
+            assertEquals(0f, LiquidGlassPreferences.dockBlurRadiusDp(blur = 0.8f, isEnabled = false), 1e-4f)
+
+            // Enabled alpha scales cleanly with transparency 0%, 58%, 100%
+            assertEquals(0.80f, LiquidGlassPreferences.computeGlassAlpha(0.80f, transparency = 0.0f, isEnabled = true), 1e-4f)
+            assertEquals(0.80f * (1f - 0.58f * 0.80f), LiquidGlassPreferences.computeGlassAlpha(0.80f, transparency = 0.58f, isEnabled = true), 1e-4f)
+            assertEquals(0.16f, LiquidGlassPreferences.computeGlassAlpha(0.80f, transparency = 1.0f, isEnabled = true), 1e-4f)
+            assertEquals(0.14f, LiquidGlassPreferences.computeGlassAlpha(0.20f, transparency = 1.0f, isEnabled = true), 1e-4f)
+
+            // Bubble alpha scales gently (up to -30%)
+            assertEquals(255, LiquidGlassPreferences.computeBubbleAlpha(255, transparency = 0.0f, isEnabled = true))
+            assertEquals((255 * (1f - 0.58f * 0.30f)).toInt(), LiquidGlassPreferences.computeBubbleAlpha(255, transparency = 0.58f, isEnabled = true))
+            assertEquals((255 * 0.70f).toInt(), LiquidGlassPreferences.computeBubbleAlpha(255, transparency = 1.0f, isEnabled = true))
+
+            // Water intensity clamped 0..1.5 and 0 when water disabled
+            assertEquals(0f, LiquidGlassPreferences.effectiveWaterIntensity(isEnabled = true, waterEnabled = false, intensity = 1.0f), 1e-4f)
+            assertEquals(0f, LiquidGlassPreferences.effectiveWaterIntensity(isEnabled = true, waterEnabled = true, intensity = -0.5f), 1e-4f)
+            assertEquals(1.5f, LiquidGlassPreferences.effectiveWaterIntensity(isEnabled = true, waterEnabled = true, intensity = 2.4f), 1e-4f)
+
+            // Blur radius dp bounds
+            assertEquals(0f, LiquidGlassPreferences.dockBlurRadiusDp(blur = 0.0f, isEnabled = true), 1e-4f)
+            assertEquals(20f, LiquidGlassPreferences.dockBlurRadiusDp(blur = 1.0f, isEnabled = true), 1e-4f)
+
+            // Mutate and verify resetToDefaults restores exact defaults
+            LiquidGlassPreferences.enabled = false
+            LiquidGlassPreferences.glassTransparency = 0.92f
+            LiquidGlassPreferences.waterIntensity = 0.25f
+            LiquidGlassPreferences.resetToDefaults()
+            assertTrue(LiquidGlassPreferences.enabled)
+            assertEquals(LiquidGlassPreferences.DEFAULT_GLASS_TRANSPARENCY, LiquidGlassPreferences.glassTransparency, 1e-4f)
+            assertEquals(LiquidGlassPreferences.DEFAULT_WATER_INTENSITY, LiquidGlassPreferences.waterIntensity, 1e-4f)
+        } finally {
+            LiquidGlassPreferences.resetToDefaults()
+        }
+    }
+
+    @Test
+    fun dockFlingPhysicsBouncesOffWallsAndLandsNaturally() {
+        val rightBounce = LiquidGlassFlingMath.simulateFlingToRest(
+            startOffset = 0f,
+            initialVelocity = 3500f,
+            minOffset = 0f,
+            maxOffset = 300f,
+            tabWidth = 100f,
+            tabCount = 4
+        )
+        assertTrue("Expected rightward fling to bounce off wall, got $rightBounce", rightBounce.bounceCount >= 1)
+        assertTrue(rightBounce.stoppedTab in 0..3)
+        assertTrue(rightBounce.finalOffset in 0f..300f)
+
+        val leftBounce = LiquidGlassFlingMath.simulateFlingToRest(
+            startOffset = 300f,
+            initialVelocity = -3500f,
+            minOffset = 0f,
+            maxOffset = 300f,
+            tabWidth = 100f,
+            tabCount = 4
+        )
+        assertTrue("Expected leftward fling to bounce off wall, got $leftBounce", leftBounce.bounceCount >= 1)
+        assertTrue(leftBounce.stoppedTab in 0..3)
+        assertTrue(leftBounce.finalOffset in 0f..300f)
+
+        val gentleGlide = LiquidGlassFlingMath.simulateFlingToRest(
+            startOffset = 0f,
+            initialVelocity = 400f,
+            minOffset = 0f,
+            maxOffset = 300f,
+            tabWidth = 100f,
+            tabCount = 4
+        )
+        assertEquals("Gentle glide should not hit a wall", 0, gentleGlide.bounceCount)
+        assertTrue("Gentle glide should move rightward, got $gentleGlide", gentleGlide.finalOffset > 40f)
+        assertTrue(gentleGlide.stoppedTab in 1..2)
+    }
 }

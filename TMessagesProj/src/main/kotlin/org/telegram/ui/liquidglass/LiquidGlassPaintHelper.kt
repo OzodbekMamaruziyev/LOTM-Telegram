@@ -6,6 +6,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.core.graphics.ColorUtils
@@ -62,8 +63,10 @@ object LiquidGlassPaintHelper {
         alphaMultiplier: Float = 1f
     ) {
         if (maxRadius <= 1f || progress <= 0f || progress >= 1f || alphaMultiplier <= 0.01f) return
+        val waterScale = LiquidGlassPreferences.effectiveWaterIntensity()
+        if (waterScale <= 0.01f) return
         val p = progress.coerceIn(0f, 1f)
-        val aMult = alphaMultiplier.coerceIn(0f, 1f)
+        val aMult = (alphaMultiplier * waterScale).coerceIn(0f, 1.35f)
         val easeOut = 1f - (1f - p) * (1f - p) * (1f - p)
         val fade = ((1f - p) * (1f - p * 0.35f)).coerceIn(0f, 1f) * aMult
 
@@ -135,9 +138,10 @@ object LiquidGlassPaintHelper {
         isDark: Boolean,
         alphaMultiplier: Float
     ) {
+        if (!LiquidGlassPreferences.enabled) return
         val w = right - left
         if (w <= 4f || alphaMultiplier <= 0.01f) return
-        val a = alphaMultiplier.coerceIn(0f, 1f)
+        val a = (alphaMultiplier * LiquidGlassPreferences.effectiveSpecularStrength().coerceAtMost(1.35f)).coerceIn(0f, 1f)
         val r = cornerRadiusPx.coerceIn(0f, w * 0.25f)
         val sheenH = (r * 0.85f).coerceIn(12f, 36f)
 
@@ -202,6 +206,59 @@ object LiquidGlassPaintHelper {
     }
 
     @JvmStatic
+    fun drawGlassPathOverlay(
+        canvas: Canvas,
+        path: Path,
+        bounds: Rect,
+        isDark: Boolean,
+        alphaMultiplier: Float
+    ) {
+        if (!LiquidGlassPreferences.enabled || bounds.width() <= 4 || bounds.height() <= 4 || alphaMultiplier <= 0.01f) return
+        val a = (alphaMultiplier * LiquidGlassPreferences.effectiveSpecularStrength().coerceAtMost(1.35f)).coerceIn(0f, 1f)
+        val top = bounds.top.toFloat()
+        val left = bounds.left.toFloat()
+        val right = bounds.right.toFloat()
+        val bottom = bounds.bottom.toFloat()
+        val h = bottom - top
+
+        // Delicate liquid sheen across upper 48% of arbitrary bubble path
+        val sheenTopA = ((if (isDark) 42 else 68) * a).toInt().coerceIn(0, 255)
+        sheenPaint.shader = LinearGradient(
+            left, top, left, top + h * 0.48f,
+            intArrayOf(
+                Color.argb(sheenTopA, 255, 255, 255),
+                Color.argb((sheenTopA * 0.14f).toInt(), 255, 255, 255),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        sheenPaint.alpha = 255
+        canvas.save()
+        canvas.clipPath(path)
+        canvas.drawRect(left, top, right, top + h * 0.48f, sheenPaint)
+        canvas.restore()
+        sheenPaint.shader = null
+
+        // Crisp hairline vertical-gradient specular rim along bubble path
+        val strokeW = (if (isDark) 1.35f else 1.5f)
+        rimPaint.strokeWidth = strokeW
+        rimPaint.shader = LinearGradient(
+            left, top, left, bottom,
+            intArrayOf(
+                Color.argb(((if (isDark) 142 else 192) * a).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb(((if (isDark) 32 else 58) * a).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb(((if (isDark) 84 else 118) * a).toInt().coerceIn(0, 255), 255, 255, 255)
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        rimPaint.alpha = 255
+        canvas.drawPath(path, rimPaint)
+        rimPaint.shader = null
+    }
+
+    @JvmStatic
     fun drawGlassRoundRect(
         canvas: Canvas,
         rect: RectF,
@@ -217,13 +274,23 @@ object LiquidGlassPaintHelper {
         val lum = ColorUtils.calculateLuminance(baseColor)
         val isDark = lum < 0.35
 
+        if (!LiquidGlassPreferences.enabled) {
+            if (drawFill) {
+                fillPaint.shader = null
+                fillPaint.color = ColorUtils.setAlphaComponent(baseColor, (Color.alpha(baseColor) * clampedAlpha).toInt().coerceIn(0, 255))
+                canvas.drawRoundRect(rect, r, r, fillPaint)
+            }
+            return
+        }
+
         if (drawFill) {
             val baseA = (Color.alpha(baseColor) / 255f).coerceIn(0f, 1f)
-            val glassA = if (baseA >= 0.85f) {
+            val rawGlassA = if (baseA >= 0.85f) {
                 if (isPressed) 0.92f else 0.82f
             } else {
                 (baseA * if (isPressed) 1.15f else 1f).coerceIn(0.14f, 0.88f)
-            } * clampedAlpha
+            }
+            val glassA = LiquidGlassPreferences.computeGlassAlpha(rawGlassA) * clampedAlpha
 
             val topCol = ColorUtils.setAlphaComponent(
                 ColorUtils.blendARGB(baseColor, Color.WHITE, if (isPressed) 0.18f else 0.10f),
@@ -257,8 +324,9 @@ object LiquidGlassPaintHelper {
         alphaMultiplier: Float,
         isPressed: Boolean
     ) {
+        if (!LiquidGlassPreferences.enabled) return
         if (rect.width() <= 1f || rect.height() <= 1f || alphaMultiplier <= 0.01f) return
-        val a = alphaMultiplier.coerceIn(0f, 1f)
+        val a = (alphaMultiplier * LiquidGlassPreferences.effectiveSpecularStrength().coerceAtMost(1.35f)).coerceIn(0f, 1f)
         val r = radiusPx.coerceIn(0f, minOf(rect.width(), rect.height()) * 0.5f)
         val h = rect.height()
 
@@ -333,6 +401,14 @@ object LiquidGlassPaintHelper {
     ) {
         if (radius <= 0.5f || alphaMultiplier <= 0.01f) return
         val a = alphaMultiplier.coerceIn(0f, 1f)
+        if (!LiquidGlassPreferences.enabled) {
+            fillPaint.shader = null
+            fillPaint.color = ColorUtils.setAlphaComponent(baseColor, (Color.alpha(baseColor) * a).toInt().coerceIn(0, 255))
+            canvas.drawCircle(cx, cy, radius, fillPaint)
+            return
+        }
+        val bodyAlpha = LiquidGlassPreferences.computeGlassAlpha(0.90f) * a
+        val rimA = (a * LiquidGlassPreferences.effectiveSpecularStrength().coerceAtMost(1.35f)).coerceIn(0f, 1f)
         val lum = ColorUtils.calculateLuminance(baseColor)
         val isDark = lum < 0.35
 
@@ -344,12 +420,12 @@ object LiquidGlassPaintHelper {
         // Radial glass depth body
         val centerCol = ColorUtils.setAlphaComponent(
             ColorUtils.blendARGB(baseColor, Color.WHITE, if (isPressed) 0.28f else 0.18f),
-            ((0.92f * a).coerceIn(0f, 1f) * 255).toInt()
+            ((bodyAlpha * 1.02f).coerceIn(0f, 1f) * 255).toInt()
         )
-        val midCol = ColorUtils.setAlphaComponent(baseColor, ((0.88f * a).coerceIn(0f, 1f) * 255).toInt())
+        val midCol = ColorUtils.setAlphaComponent(baseColor, (bodyAlpha.coerceIn(0f, 1f) * 255).toInt())
         val edgeCol = ColorUtils.setAlphaComponent(
             ColorUtils.blendARGB(baseColor, Color.BLACK, if (isDark) 0.26f else 0.10f),
-            ((0.96f * a).coerceIn(0f, 1f) * 255).toInt()
+            ((bodyAlpha * 1.06f).coerceIn(0f, 1f) * 255).toInt()
         )
         fillPaint.shader = RadialGradient(
             cx - radius * 0.22f,
@@ -368,7 +444,7 @@ object LiquidGlassPaintHelper {
         sheenPaint.shader = LinearGradient(
             cx, tmpRect.top, cx, tmpRect.bottom,
             intArrayOf(
-                Color.argb(((if (isPressed) 225 else 185) * a).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb(((if (isPressed) 225 else 185) * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
                 Color.argb(0, 255, 255, 255)
             ),
             null,
@@ -384,9 +460,9 @@ object LiquidGlassPaintHelper {
         rimPaint.shader = LinearGradient(
             cx, cy - radius, cx, cy + radius,
             intArrayOf(
-                Color.argb((225 * a).toInt().coerceIn(0, 255), 255, 255, 255),
-                Color.argb((65 * a).toInt().coerceIn(0, 255), 255, 255, 255),
-                Color.argb((148 * a).toInt().coerceIn(0, 255), 255, 255, 255)
+                Color.argb((225 * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb((65 * rimA).toInt().coerceIn(0, 255), 255, 255, 255),
+                Color.argb((148 * rimA).toInt().coerceIn(0, 255), 255, 255, 255)
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP

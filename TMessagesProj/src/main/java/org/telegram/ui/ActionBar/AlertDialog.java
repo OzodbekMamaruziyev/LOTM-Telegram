@@ -699,6 +699,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     backgroundPaint.setColor(backgroundColor);
                     canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
                 }
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                    canvas, AndroidUtilities.rectTmp, r, Theme.isCurrentThemeDark(), 0.72f, false
+                );
             }
             super.draw(canvas);
         }
@@ -707,8 +710,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         protected void dispatchDraw(Canvas canvas) {
             if (drawBackground && !blurredBackground) {
                 shadowDrawable.setBounds(0, 0, getMeasuredWidth(), getMeasuredHeight());
+                float clipTop = backgroundPaddings.top;
                 if (topView != null && notDrawBackgroundOnTopView) {
-                    int clipTop = topView.getBottom();
+                    clipTop = topView.getBottom();
                     canvas.save();
                     canvas.clipRect(0, clipTop, getMeasuredWidth(), getMeasuredHeight());
                     shadowDrawable.draw(canvas);
@@ -716,6 +720,15 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 } else {
                     shadowDrawable.draw(canvas);
                 }
+                AndroidUtilities.rectTmp.set(
+                    backgroundPaddings.left,
+                    clipTop,
+                    getMeasuredWidth() - backgroundPaddings.right,
+                    getMeasuredHeight() - backgroundPaddings.bottom
+                );
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                    canvas, AndroidUtilities.rectTmp, dp(16), Theme.isCurrentThemeDark(), 0.68f, false
+                );
             }
             super.dispatchDraw(canvas);
         }

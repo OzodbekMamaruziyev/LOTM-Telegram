@@ -100,9 +100,12 @@ class LiquidWaterVoiceRippleRenderer private constructor() {
             dpr: Float
         ) {
             if (baseRadius <= 4f || enterAlpha <= 0.01f) return
-            stepSimulation(amplitude, bigWaveAmp, tinyWaveAmp)
+            val waterScale = LiquidGlassPreferences.effectiveWaterIntensity()
+            if (waterScale <= 0.01f) return
+            stepSimulation(amplitude * waterScale.coerceAtMost(1.35f), bigWaveAmp * waterScale.coerceAtMost(1.35f), tinyWaveAmp * waterScale.coerceAtMost(1.35f))
             val safeDpr = dpr.coerceAtLeast(1f)
-            val alpha = enterAlpha.coerceIn(0f, 1f)
+            val alpha = (enterAlpha * waterScale).coerceIn(0f, 1.35f)
+            val alphaClamped = alpha.coerceIn(0f, 1f)
             val maxR = baseRadius * 2.55f
 
             val hw = canvas.isHardwareAccelerated
@@ -130,7 +133,7 @@ class LiquidWaterVoiceRippleRenderer private constructor() {
                             1f
                         )
                         rs.setFloatUniform(VoiceLiquidRippleUniforms.IS_DARK, if (isDark) 1f else 0f)
-                        rs.setFloatUniform(VoiceLiquidRippleUniforms.ALPHA, alpha)
+                        rs.setFloatUniform(VoiceLiquidRippleUniforms.ALPHA, alphaClamped)
                         shaderPaint.shader = rs
                         shaderPaint.alpha = 255
                         canvas.drawCircle(cx, cy, maxR, shaderPaint)

@@ -295,6 +295,7 @@ public class ApplicationLoader extends Application {
         try {
             applicationContext = getApplicationContext();
             BuildVars.loadCustomApiCredentials(applicationContext);
+            org.telegram.ui.liquidglass.LiquidGlassPreferences.init(applicationContext);
         } catch (Throwable ignore) {
 
         }
