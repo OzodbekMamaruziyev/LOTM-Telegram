@@ -200,9 +200,9 @@ class LiquidGlassShaderContractTest {
             assertEquals(0f, LiquidGlassPreferences.effectiveWaterIntensity(isEnabled = true, waterEnabled = true, intensity = -0.5f), 1e-4f)
             assertEquals(1.5f, LiquidGlassPreferences.effectiveWaterIntensity(isEnabled = true, waterEnabled = true, intensity = 2.4f), 1e-4f)
 
-            // Blur radius dp bounds
+            // Blur radius dp bounds (crisp optical curve: 0..8dp)
             assertEquals(0f, LiquidGlassPreferences.dockBlurRadiusDp(blur = 0.0f, isEnabled = true), 1e-4f)
-            assertEquals(20f, LiquidGlassPreferences.dockBlurRadiusDp(blur = 1.0f, isEnabled = true), 1e-4f)
+            assertEquals(8f, LiquidGlassPreferences.dockBlurRadiusDp(blur = 1.0f, isEnabled = true), 1e-4f)
 
             // Mutate and verify resetToDefaults restores exact defaults
             LiquidGlassPreferences.enabled = false
@@ -254,5 +254,86 @@ class LiquidGlassShaderContractTest {
         assertEquals("Gentle glide should not hit a wall", 0, gentleGlide.bounceCount)
         assertTrue("Gentle glide should move rightward, got $gentleGlide", gentleGlide.finalOffset > 40f)
         assertTrue(gentleGlide.stoppedTab in 1..2)
+    }
+
+    @Test
+    fun crystalTintAlphaLiveBlurAndPopupAlphaInvariants() {
+        // Disabled falls back cleanly
+        assertEquals(0.90f, LiquidGlassPreferences.computeCrystalTintAlpha(isDark = true, transparency = 0.8f, isEnabled = false), 1e-4f)
+        assertEquals(0.94f, LiquidGlassPreferences.computeCrystalTintAlpha(isDark = false, transparency = 0.8f, isEnabled = false), 1e-4f)
+        assertEquals(0f, LiquidGlassPreferences.liveGlassBlurDp(blur = 0.8f, isEnabled = false), 1e-4f)
+        assertEquals(255, LiquidGlassPreferences.computePopupAlpha(baseAlpha = 255, transparency = 0.8f, isEnabled = false))
+
+        // Dark crystal tint is strictly monotonic and clear (~21.5% at default 58%)
+        val d0 = LiquidGlassPreferences.computeCrystalTintAlpha(isDark = true, transparency = 0.0f, isEnabled = true)
+        val d58 = LiquidGlassPreferences.computeCrystalTintAlpha(isDark = true, transparency = 0.58f, isEnabled = true)
+        val d100 = LiquidGlassPreferences.computeCrystalTintAlpha(isDark = true, transparency = 1.0f, isEnabled = true)
+        assertEquals(0.44f, d0, 1e-4f)
+        assertEquals(0.44f * (1f - 0.58f * 0.88f), d58, 1e-4f)
+        assertEquals(0.44f * 0.12f, d100, 1e-4f)
+        assertTrue(d0 > d58 && d58 > d100)
+
+        // Light crystal tint is strictly monotonic and clear (~36% at default 58%)
+        val l0 = LiquidGlassPreferences.computeCrystalTintAlpha(isDark = false, transparency = 0.0f, isEnabled = true)
+        val l58 = LiquidGlassPreferences.computeCrystalTintAlpha(isDark = false, transparency = 0.58f, isEnabled = true)
+        val l100 = LiquidGlassPreferences.computeCrystalTintAlpha(isDark = false, transparency = 1.0f, isEnabled = true)
+        assertEquals(0.66f, l0, 1e-4f)
+        assertEquals(0.66f * (1f - 0.58f * 0.78f), l58, 1e-4f)
+        assertEquals(0.66f * 0.22f, l100, 1e-4f)
+        assertTrue(l0 > l58 && l58 > l100)
+
+        // Live optical blur curve stays crisp (0..7dp) and monotonic
+        val b0 = LiquidGlassPreferences.liveGlassBlurDp(blur = 0.0f, isEnabled = true)
+        val b55 = LiquidGlassPreferences.liveGlassBlurDp(blur = 0.55f, isEnabled = true)
+        val b100 = LiquidGlassPreferences.liveGlassBlurDp(blur = 1.0f, isEnabled = true)
+        assertEquals(0f, b0, 1e-4f)
+        assertEquals(0.45f + 6.55f * 0.55f * 0.55f, b55, 1e-4f)
+        assertEquals(7.0f, b100, 1e-4f)
+        assertTrue(b0 < b55 && b55 < b100)
+
+        // Popup alpha curve stays legible and monotonic
+        val p0 = LiquidGlassPreferences.computePopupAlpha(baseAlpha = 255, transparency = 0.0f, isEnabled = true)
+        val p58 = LiquidGlassPreferences.computePopupAlpha(baseAlpha = 255, transparency = 0.58f, isEnabled = true)
+        val p100 = LiquidGlassPreferences.computePopupAlpha(baseAlpha = 255, transparency = 1.0f, isEnabled = true)
+        assertEquals((255 * 0.94f).toInt(), p0)
+        assertEquals((255 * (0.94f - 0.58f * 0.24f)).toInt(), p58)
+        assertEquals((255 * 0.70f).toInt(), p100)
+        assertTrue(p0 > p58 && p58 > p100)
+    }
+
+    private fun readRawShader(name: String): String {
+        val candidates = listOf(
+            java.io.File("src/main/res/raw/$name"),
+            java.io.File("TMessagesProj/src/main/res/raw/$name")
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("Raw shader $name not found in ${candidates.map { it.absolutePath }}")
+        return file.readText()
+    }
+
+    @Test
+    fun nativeBlur3LiquidGlassShadersMatchDockOptics() {
+        val expectedBase = listOf(
+            "img",
+            "center",
+            "size",
+            "radius",
+            "thickness",
+            "refract_index",
+            "refract_intensity",
+            "foreground_color_premultiplied"
+        )
+        val plain = readRawShader("liquid_glass_shader.agsl")
+        val arrow = readRawShader("liquid_glass_arrow_shader.agsl")
+
+        assertEquals(expectedBase, extractUniforms(plain))
+        assertEquals(expectedBase + listOf("arrow", "arrow_axis"), extractUniforms(arrow))
+
+        for ((name, src) in listOf("liquid_glass_shader.agsl" to plain, "liquid_glass_arrow_shader.agsl" to arrow)) {
+            assertTrue("$name must use Snell's law refract(", src.contains("refract("))
+            assertTrue("$name must apply convex lupaPull", src.contains("lupaPull"))
+            assertTrue("$name must apply RGB chromatic aberration", src.contains("sR.r, sG.g, sB.b"))
+            assertTrue("$name must render specular catchlights", src.contains("specKey") && src.contains("specKick") && src.contains("fresnel"))
+        }
     }
 }

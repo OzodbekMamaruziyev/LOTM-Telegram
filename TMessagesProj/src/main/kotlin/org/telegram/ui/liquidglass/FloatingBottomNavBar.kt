@@ -135,13 +135,14 @@ fun FloatingBottomNavBar(
     val effectiveStyle = remember(isDark, prefsRevision) {
         val rimScale = LiquidGlassPreferences.effectiveSpecularStrength().coerceAtLeast(0.1f)
         val alphaTarget = if (LiquidGlassPreferences.enabled) {
-            LiquidGlassPreferences.computeGlassAlpha(baseStyle.glassColor.alpha.coerceAtLeast(if (isDark) 0.45f else 0.72f))
-                .coerceIn(if (isDark) 0.10f else 0.18f, if (isDark) 0.72f else 0.92f)
+            LiquidGlassPreferences.computeCrystalTintAlpha(isDark)
         } else {
             if (isDark) 0.88f else 0.95f
         }
         baseStyle.copy(
             glassColor = baseStyle.glassColor.copy(alpha = alphaTarget),
+            refractiveIndex = 1.38f,
+            chromaticAberration = if (isDark) 0.44f else 0.38f,
             lightIntensity = baseStyle.lightIntensity * rimScale,
             fresnelStrength = baseStyle.fresnelStrength * rimScale
         )
@@ -677,9 +678,9 @@ fun FloatingBottomNavBar(
                 }
             }
 
-            // Always render active Liquid Glass lens (softer at rest, lifted & magnified during touch/drag/travel/fling)
-            val lensVisibility = (0.76f + 0.24f * lift).coerceIn(0f, 1f)
-            val lensInteraction = (0.34f + 0.66f * lift).coerceIn(0f, 1f)
+            // Always render active Liquid Glass lens with strong magnifying-lens refraction at rest and lifted on interaction
+            val lensVisibility = (0.86f + 0.14f * lift).coerceIn(0f, 1f)
+            val lensInteraction = (0.70f + 0.30f * lift).coerceIn(0f, 1f)
             val restingShadowOffset = 2.5.dp.toPx()
             val outerShadowStrength = 0.48f + 0.52f * lift
             val innerShadowStrength = 0.45f + 0.55f * lift

@@ -333,13 +333,13 @@ object LiquidGlassPaintHelper {
         clipPath.reset()
         clipPath.addRoundRect(rect, r, r, Path.Direction.CW)
 
-        // Upper curved liquid sheen
-        val topSheenA = ((if (isPressed) 118 else 82) * a).toInt().coerceIn(0, 255)
+        // Upper delicate crystal sheen
+        val topSheenA = ((if (isPressed) 78 else if (isDark) 34 else 58) * a).toInt().coerceIn(0, 255)
         sheenPaint.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.top + h * 0.58f,
+            rect.left, rect.top, rect.left, rect.top + h * 0.52f,
             intArrayOf(
                 Color.argb(topSheenA, 255, 255, 255),
-                Color.argb((topSheenA * 0.16f).toInt(), 255, 255, 255),
+                Color.argb((topSheenA * 0.14f).toInt(), 255, 255, 255),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.45f, 1f),
@@ -348,7 +348,7 @@ object LiquidGlassPaintHelper {
         sheenPaint.alpha = 255
 
         // Subtle lower bounce highlight
-        val bottomGlowA = ((if (isDark) 34 else 52) * a).toInt().coerceIn(0, 255)
+        val bottomGlowA = ((if (isDark) 24 else 42) * a).toInt().coerceIn(0, 255)
         glowPaint.shader = LinearGradient(
             rect.left, rect.bottom - h * 0.36f, rect.left, rect.bottom,
             intArrayOf(Color.TRANSPARENT, Color.argb(bottomGlowA, 255, 255, 255)),

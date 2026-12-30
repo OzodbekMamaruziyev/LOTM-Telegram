@@ -222,8 +222,16 @@ class LiquidGlassButtonDrawable private constructor(
         } else {
             (baseAlpha * if (isPressedState) 1.15f else 1f).coerceIn(0.18f, 0.88f)
         }
+        val rC = Color.red(baseColor)
+        val gC = Color.green(baseColor)
+        val bC = Color.blue(baseColor)
+        val isNeutralSurface = (maxOf(rC, gC, bC) - minOf(rC, gC, bC)) < 42
         val glassAlpha = if (glassEnabled) {
-            LiquidGlassPreferences.computeGlassAlpha(rawGlassAlpha)
+            if (isNeutralSurface) {
+                LiquidGlassPreferences.computeCrystalTintAlpha(isDarkSurface)
+            } else {
+                LiquidGlassPreferences.computeGlassAlpha(rawGlassAlpha)
+            }
         } else {
             baseAlpha
         }

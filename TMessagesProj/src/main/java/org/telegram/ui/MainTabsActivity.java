@@ -563,11 +563,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             canvas.save();
             canvas.translate(-dx, -dy);
 
-            final GlassSourceRenderNode source = getActiveTabSource();
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && source != null && contentView.getWidth() > 0 && contentView.getHeight() > 0) {
-                source.draw(canvas, 0, 0, contentView.getWidth(), contentView.getHeight());
-            } else if (viewPager != null) {
+            if (viewPager != null && viewPager.getWidth() > 0 && viewPager.getHeight() > 0) {
+                final int pad = dp(24);
+                canvas.clipRect(dx - pad, dy - pad, dx + width + pad, dy + height + pad);
+                canvas.translate(viewPager.getX(), viewPager.getY());
                 viewPager.draw(canvas);
+            } else {
+                final GlassSourceRenderNode source = getActiveTabSource();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && source != null && contentView.getWidth() > 0 && contentView.getHeight() > 0) {
+                    source.draw(canvas, 0, 0, contentView.getWidth(), contentView.getHeight());
+                }
             }
             canvas.restore();
         } catch (Throwable ignored) {

@@ -425,8 +425,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         boolean hasPadding;
 
         int liquidThickness;
-        float liquidIntensity = 0.75f;
-        float liquidIndex = 1.5f;
+        float liquidIntensity = 0.95f;
+        float liquidIndex = 1.38f;
 
         float strokeWidthTop;
         float strokeWidthBottom;
@@ -755,6 +755,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     @Override
     protected void onGlassSettingsChanged(GlassSettings glassSettings) {
         implInvalidated = true;
+        invalidateDisplayList();
         // the tint depends on them too
         updateColors();
         invalidateSelf();
@@ -829,7 +830,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
         impl.draw(canvas, drawn);
         drawRim(canvas, getAlpha() / 255f);
-        if (!boundProps.hasArrow() && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && getAlpha() > 16) {
+        if (!boundProps.hasArrow() && (!isLiquidGlassEffectEnabled() || impl != renderNodeImpl)
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && getAlpha() > 16) {
             final Rect r = boundProps.boundsWithPadding;
             final float a = getAlpha() / 255f;
             final boolean dark = Theme.isCurrentThemeDark();
@@ -1280,8 +1282,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             if (liquidGlassEffect != null && Build.VERSION.SDK_INT >= 33) {
                 final RectF body = boundProps.body;
                 final int thickness = Math.max(Math.min(
-                    boundProps.liquidThickness <= 0 ? dp(11) : boundProps.liquidThickness,
-                    (int) (Math.min(body.width(), body.height()) / 5)), 1);
+                    boundProps.liquidThickness <= 0 ? dp(15) : boundProps.liquidThickness,
+                    (int) (Math.min(body.width(), body.height()) * 0.42f)), 1);
 
                 if (boundProps.hasArrow()) {
                     // the stripe the arrow changes, with the lens' band past its fillets, but clear of the corners

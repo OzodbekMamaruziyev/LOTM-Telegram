@@ -661,9 +661,9 @@ public class GlassEngine {
     private static int glassSettingsGenerationId;
 
     private static void checkGlassSettings() {
-        final boolean isBlurEnabled = LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR);
-        final boolean isLiquidGlassEnabled = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
-            && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
+        final boolean lotmGlass = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
+        final boolean isBlurEnabled = LiteMode.isBlurSupported() && (lotmGlass || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR));
+        final boolean isLiquidGlassEnabled = lotmGlass && LiteMode.isBlurSupported();
 
         final boolean glassSettingsInvalidated = glassSettings == null
             || glassSettings.isBlurEnabled != isBlurEnabled

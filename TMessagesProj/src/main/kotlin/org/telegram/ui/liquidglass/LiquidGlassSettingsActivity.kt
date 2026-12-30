@@ -520,8 +520,38 @@ private fun LiveLiquidGlassPreviewCard(
                 center = Offset(size.width * 0.52f, size.height * 0.24f)
             )
 
+            // Vivid colorful orbs positioned directly behind the preview glass pill & bubble
+            val orbGlowAlpha = (0.92f - blurStrength * 0.28f).coerceIn(0.45f, 0.95f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF00E5FF).copy(alpha = orbGlowAlpha), Color.Transparent),
+                    center = Offset(size.width * 0.26f, size.height - 46.dp.toPx()),
+                    radius = 38.dp.toPx()
+                ),
+                radius = 38.dp.toPx(),
+                center = Offset(size.width * 0.26f, size.height - 46.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFF6B9D).copy(alpha = orbGlowAlpha), Color.Transparent),
+                    center = Offset(size.width * 0.54f, size.height - 44.dp.toPx()),
+                    radius = 36.dp.toPx()
+                ),
+                radius = 36.dp.toPx(),
+                center = Offset(size.width * 0.54f, size.height - 44.dp.toPx())
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFFD54F).copy(alpha = orbGlowAlpha * 0.9f), Color.Transparent),
+                    center = Offset(size.width * 0.62f, 80.dp.toPx()),
+                    radius = 34.dp.toPx()
+                ),
+                radius = 34.dp.toPx(),
+                center = Offset(size.width * 0.62f, 80.dp.toPx())
+            )
+
             // Faux chat stripes behind glass so transparency/blur delta is obvious
-            val lineAlpha = (0.38f * (1f - blurStrength * 0.55f)).coerceIn(0.10f, 0.45f)
+            val lineAlpha = (0.48f * (1f - blurStrength * 0.50f)).coerceIn(0.16f, 0.55f)
             drawRoundRect(
                 color = Color.White.copy(alpha = lineAlpha),
                 topLeft = Offset(20.dp.toPx(), 20.dp.toPx()),
@@ -536,11 +566,7 @@ private fun LiveLiquidGlassPreviewCard(
             )
 
             val nativeCanvas = drawContext.canvas.nativeCanvas
-            val glassAlpha = if (enabled) {
-                LiquidGlassPreferences.computeGlassAlpha(0.76f, transparency, true)
-            } else {
-                0.96f
-            }
+            val glassAlpha = LiquidGlassPreferences.computeCrystalTintAlpha(isDark, transparency, enabled)
             val pillRect = android.graphics.RectF(
                 20.dp.toPx(),
                 size.height - 72.dp.toPx(),
@@ -571,7 +597,7 @@ private fun LiveLiquidGlassPreviewCard(
                 nativeCanvas,
                 bubbleRect,
                 18.dp.toPx(),
-                Color(0xFF2873B8).copy(alpha = glassAlpha.coerceAtLeast(0.28f)).toArgb(),
+                Color(0xFF2873B8).copy(alpha = (glassAlpha + 0.08f).coerceIn(0.10f, 0.88f)).toArgb(),
                 (rimStrength / 1.0f).coerceIn(0.4f, 1.0f),
                 false,
                 true

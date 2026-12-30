@@ -249,6 +249,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         public ColorFilter getColorFilter() {
             return colorFilter;
         }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                final int prevAlpha = getAlpha();
+                setAlpha(org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(prevAlpha));
+                super.draw(canvas);
+                setAlpha(prevAlpha);
+            } else {
+                super.draw(canvas);
+            }
+        }
     }
     protected int backgroundPaddingTop;
     protected int backgroundPaddingLeft;

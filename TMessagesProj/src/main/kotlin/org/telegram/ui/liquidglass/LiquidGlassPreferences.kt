@@ -217,13 +217,56 @@ object LiquidGlassPreferences {
     }
 
     @JvmStatic
+    fun currentRevision(): Int = revision
+
+    @JvmStatic
+    @JvmOverloads
+    fun computeCrystalTintAlpha(
+        isDark: Boolean,
+        transparency: Float = glassTransparencyState,
+        isEnabled: Boolean = enabledState
+    ): Float {
+        if (!isEnabled) return if (isDark) 0.90f else 0.94f
+        val t = transparency.coerceIn(0f, 1f)
+        return if (isDark) {
+            (0.44f * (1f - t * 0.88f)).coerceIn(0.05f, 0.56f)
+        } else {
+            (0.66f * (1f - t * 0.78f)).coerceIn(0.14f, 0.76f)
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun liveGlassBlurDp(
+        blur: Float = blurStrengthState,
+        isEnabled: Boolean = enabledState
+    ): Float {
+        if (!isEnabled || blur <= 0.02f) return 0f
+        val b = blur.coerceIn(0f, 1f)
+        return 0.45f + 6.55f * b * b
+    }
+
+    @JvmStatic
     @JvmOverloads
     fun dockBlurRadiusDp(
         blur: Float = blurStrengthState,
         isEnabled: Boolean = enabledState
     ): Float {
         if (!isEnabled || blur <= 0.02f) return 0f
-        return 2f + 18f * blur.coerceIn(0f, 1f)
+        val b = blur.coerceIn(0f, 1f)
+        return 0.40f + 7.60f * b * b
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun computePopupAlpha(
+        baseAlpha: Int,
+        transparency: Float = glassTransparencyState,
+        isEnabled: Boolean = enabledState
+    ): Int {
+        if (!isEnabled) return baseAlpha.coerceIn(0, 255)
+        val t = transparency.coerceIn(0f, 1f)
+        return (baseAlpha * (0.94f - t * 0.24f)).toInt().coerceIn(0, 255)
     }
 
     @JvmStatic

@@ -226,20 +226,37 @@ object LiquidGlassShaders {
             }
 
             float thicknessPx = max(uThickness * dpr, 2.0);
-            float edgeDist = clamp(-sd, 0.0, thicknessPx);
-            float edgeT = 1.0 - (edgeDist / thicknessPx);
+            float d = clamp(-sd, 0.0, thicknessPx);
+            float edgeT = 1.0 - (d / thicknessPx);
             float bevelCurve = edgeT * edgeT * (3.0 - 2.0 * edgeT);
 
             float2 n2 = sdNormal(p, halfSize, r);
-            float refractScale = max(uRefractiveIndex - 1.0, 0.0) * thicknessPx * 0.58 * bevelCurve;
-            float2 refractOffset = -n2 * refractScale;
+            float sinTheta = pow(clamp(edgeT, 0.0, 1.0), 1.35);
+            float cosTheta = sqrt(max(1.0 - sinTheta * sinTheta, 0.06));
+            float3 n3 = normalize(float3(n2 * sinTheta, cosTheta));
 
-            float caOffset = uChromaticAberration * dpr * 2.8 * bevelCurve;
-            float2 maxCoord = max(uOrigin + uSize - float2(1.0), uOrigin + float2(1.0));
+            float ior = max(uRefractiveIndex, 1.08);
+            float3 ray = refract(float3(0.0, 0.0, -1.0), n3, 1.0 / ior);
+            float hDome = sqrt(max(d * (2.0 * thicknessPx - d), 0.0));
+            float2 rimShift = ray.xy * ((hDome + 4.4 * thicknessPx) / max(-ray.z, 0.25));
+            float maxShift = thicknessPx * 1.18;
+            float shiftLen = length(rimShift);
+            if (shiftLen > maxShift) {
+                rimShift *= (maxShift / shiftLen);
+            }
 
-            float2 coordR = clamp(fragCoord + refractOffset - n2 * caOffset, uOrigin, maxCoord);
-            float2 coordG = clamp(fragCoord + refractOffset, uOrigin, maxCoord);
-            float2 coordB = clamp(fragCoord + refractOffset + n2 * caOffset, uOrigin, maxCoord);
+            // Convex magnifying-glass (lupa) interior pull toward capsule center
+            float2 lupaPull = -p * (0.048 * (1.0 - edgeT * 0.35));
+            float2 refractOffset = rimShift + lupaPull;
+
+            // Prismatic RGB dispersion along the curved outer meniscus
+            float caOffset = uChromaticAberration * dpr * 6.0 * bevelCurve;
+            float2 minCoord = uOrigin + float2(0.5);
+            float2 maxCoord = max(uOrigin + uSize - float2(0.5), uOrigin + float2(1.0));
+
+            float2 coordR = clamp(fragCoord + refractOffset - n2 * caOffset, minCoord, maxCoord);
+            float2 coordG = clamp(fragCoord + refractOffset, minCoord, maxCoord);
+            float2 coordB = clamp(fragCoord + refractOffset + n2 * caOffset, minCoord, maxCoord);
 
             half4 sR = uTexture.eval(coordR);
             half4 sG = uTexture.eval(coordG);
@@ -247,27 +264,30 @@ object LiquidGlassShaders {
             float3 baseColor = float3(sR.r, sG.g, sB.b);
             baseColor = applySaturation(baseColor, uSaturation);
 
-            // Blend subtle optical glass tint
+            // Blend crystal-clear optical glass tint
             float3 tinted = mix(baseColor, uGlassColor.rgb, clamp(uGlassColor.a, 0.0, 1.0));
 
-            // Edge absorption / meniscus depth darkening
-            float absorption = uEdgeAbsorption * smoothstep(0.0, 1.0, edgeT);
+            // Meniscus edge depth darkening (physical glass thickness ring)
+            float absorption = uEdgeAbsorption * 1.25 * smoothstep(0.55, 0.96, edgeT);
             tinted *= (1.0 - absorption);
 
-            // Dual specular highlights (key + opposing kick) + Fresnel rim
+            // Dual specular catchlights (top key + bottom caustic kick) + Fresnel rim + crisp lip
             float2 lightDir = normalize(length(uLightDirection) > 0.001 ? uLightDirection : float2(0.0, -1.0));
-            float rimWidth = max(1.6 * dpr, 1.5);
-            float rimBand = smoothstep(rimWidth * 1.9, 0.0, -sd);
+            float rimWidth = max(1.8 * dpr, 1.5);
+            float rimBand = smoothstep(rimWidth * 2.1, 0.0, -sd);
 
             float ndlKey = max(dot(n2, lightDir), 0.0);
             float ndlKick = max(dot(n2, -lightDir), 0.0);
-            float specKey = pow(max(ndlKey, 0.0001), 3.0) * uLightIntensity * 0.58 * rimBand;
-            float specKick = pow(max(ndlKick, 0.0001), 4.0) * uLightIntensity * 0.28 * rimBand;
+            float specKey = pow(max(ndlKey, 0.0001), 2.8) * uLightIntensity * 0.68 * rimBand;
+            float specKick = pow(max(ndlKick, 0.0001), 3.6) * uLightIntensity * 0.34 * rimBand;
 
-            float fresnel = pow(max(edgeT, 0.0001), 3.2) * uFresnelStrength * 0.34;
-            float hairline = (1.0 - smoothstep(0.0, max(1.1 * dpr, 1.0), abs(sd + 0.5 * dpr))) * (0.24 + 0.32 * ndlKey);
+            float fresnel = pow(max(edgeT, 0.0001), 2.8) * uFresnelStrength * 0.42;
+            float hairline = (1.0 - smoothstep(0.0, max(1.15 * dpr, 1.0), abs(sd + 0.55 * dpr))) * (0.30 + 0.38 * ndlKey);
 
-            float3 outRgb = clamp(tinted + float3(specKey + specKick + fresnel * 0.55 + hairline * 0.65), 0.0, 1.0);
+            // Subtle chromatic shimmer glint along the outer lens edge
+            float3 caRim = float3(0.07, 0.02, 0.11) * uChromaticAberration * rimBand;
+
+            float3 outRgb = clamp(tinted + float3(specKey + specKick + fresnel * 0.60 + hairline * 0.72) + caRim, 0.0, 1.0);
             return half4(outRgb * mask, mask);
         }
     """
@@ -338,14 +358,21 @@ object LiquidGlassShaders {
 
             float ndlKey = max(dot(n2, lightDir), 0.0);
             float ndlKick = max(dot(n2, -lightDir), 0.0);
-            float rimBand = smoothstep(max(2.2 * dpr, 2.0), 0.0, -sd);
-            float spec = (pow(max(ndlKey, 0.0001), 3.0) * 0.55 + pow(max(ndlKick, 0.0001), 4.0) * 0.25) * uLightIntensity * rimBand;
-            float fresnel = pow(max(edgeT, 0.0001), 3.0) * uFresnelStrength * 0.30;
-            float caHint = uChromaticAberration * rimBand * 0.08;
-            float absorption = 1.0 - uEdgeAbsorption * edgeT;
+            float rimBand = smoothstep(max(2.4 * dpr, 2.0), 0.0, -sd);
+            float spec = (pow(max(ndlKey, 0.0001), 2.8) * 0.68 + pow(max(ndlKick, 0.0001), 3.6) * 0.34) * uLightIntensity * rimBand;
+            float fresnel = pow(max(edgeT, 0.0001), 2.8) * uFresnelStrength * 0.38;
+            float hairline = (1.0 - smoothstep(0.0, max(1.15 * dpr, 1.0), abs(sd + 0.55 * dpr))) * (0.28 + 0.36 * ndlKey);
+            float caHint = uChromaticAberration * rimBand * 0.14;
+            float absorption = 1.0 - uEdgeAbsorption * 1.15 * smoothstep(0.55, 0.96, edgeT);
+            float bodyAlpha = uGlassColor.a * (0.68 + 0.32 * edgeT);
 
-            float3 col = clamp(uGlassColor.rgb * absorption + float3(spec + fresnel + caHint, spec + fresnel, spec + fresnel - caHint * 0.5), 0.0, 1.0);
-            float a = clamp(uGlassColor.a + spec * 0.65 + fresnel * 0.5, 0.0, 1.0) * mask;
+            float3 col = clamp(
+                uGlassColor.rgb * absorption +
+                    float3(spec + fresnel + hairline * 0.6 + caHint * 1.1, spec + fresnel + hairline * 0.6 + caHint * 0.25, spec + fresnel + hairline * 0.6 + caHint * 1.45),
+                0.0,
+                1.0
+            );
+            float a = clamp(bodyAlpha + spec * 0.72 + fresnel * 0.52 + hairline * 0.55, 0.0, 1.0) * mask;
             return half4(col * a, a);
         }
     """
@@ -624,11 +651,24 @@ object LiquidGlassShaders {
             float curvedEdge = edgeT * edgeT * (3.0 - 2.0 * edgeT);
 
             float2 n2 = sdNormal(p, halfSize, uCornerRadius);
-            float refractionStrength = edgeZone * 0.34 * curvedEdge * stableLift;
-            float2 uvOffset = -n2 * refractionStrength;
+            float sinTheta = pow(clamp(edgeT, 0.0, 1.0), 1.30);
+            float cosTheta = sqrt(max(1.0 - sinTheta * sinTheta, 0.06));
+            float3 n3 = normalize(float3(n2 * sinTheta, cosTheta));
+            float3 ray = refract(float3(0.0, 0.0, -1.0), n3, 1.0 / 1.42);
+            float hDome = sqrt(max(distInside * (2.0 * edgeZone - distInside), 0.0));
+            float2 rimShift = ray.xy * ((hDome + 3.2 * edgeZone) / max(-ray.z, 0.25)) * stableLift;
+            float maxRimShift = edgeZone * 0.92 * curvedEdge * stableLift;
+            float rLen = length(rimShift);
+            if (rLen > maxRimShift && rLen > 0.0001) {
+                rimShift *= (maxRimShift / rLen);
+            }
+
+            // Convex water-drop interior lupa magnification + curved meniscus Snell refraction
+            float2 lupaPull = -p * (0.075 * stableLift);
+            float2 uvOffset = rimShift + lupaPull;
 
             // Chromatic dispersion (R/G/B split strictly along the curved glass rim)
-            float caStrength = uChromaticAberration * dpr * 3.2 * curvedEdge * stableLift;
+            float caStrength = uChromaticAberration * dpr * 5.6 * curvedEdge * stableLift;
             float2 boundsMin = uTexBounds.xy;
             float2 boundsMax = max(uTexBounds.zw, boundsMin + float2(1.0));
 

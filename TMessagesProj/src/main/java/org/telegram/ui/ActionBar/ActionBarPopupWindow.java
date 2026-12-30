@@ -489,7 +489,13 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.save();
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
-                    backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
+                    final int targetAlpha = applyAlpha ? backAlpha : 255;
+                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                            && !(backgroundDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable)) {
+                        backgroundDrawable.setAlpha(org.telegram.ui.liquidglass.LiquidGlassPreferences.computePopupAlpha(targetAlpha));
+                    } else {
+                        backgroundDrawable.setAlpha(targetAlpha);
+                    }
                     if (shownFromBottom) {
                         final int height = getMeasuredHeight();
                         AndroidUtilities.rectTmp2.set(0, (int) (height * (1.0f - backScaleY)), (int) (getMeasuredWidth() * backScaleX), height);
