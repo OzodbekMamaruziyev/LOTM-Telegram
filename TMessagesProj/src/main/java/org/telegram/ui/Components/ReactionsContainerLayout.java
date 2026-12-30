@@ -1533,12 +1533,28 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         final boolean jellyEnabled = org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
         ObjectAnimator animator;
         if (jellyEnabled) {
-            animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration(310);
+            final boolean reducedMotion = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
+            final float dur = reducedMotion
+                    ? org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.REDUCED_MOTION_DURATION_MS
+                    : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.REACTIONS_ENTER_MS;
+            animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration((long) dur);
             animator.setInterpolator(new OvershootInterpolator(0.85f));
-            ValueAnimator jellyAnim = ValueAnimator.ofFloat(0f, 1f).setDuration(320);
-            jellyAnim.addUpdateListener(a ->
-                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.applyPopupOpenJelly(this, (float) a.getAnimatedValue())
-            );
+            ValueAnimator jellyAnim = ValueAnimator.ofFloat(0f, dur).setDuration((long) dur);
+            jellyAnim.setInterpolator(new android.view.animation.LinearInterpolator());
+            jellyAnim.addUpdateListener(a -> {
+                org.telegram.ui.liquidglass.MenuBloomFrame frame =
+                        org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeReactionsBloomFrame(
+                                (float) a.getAnimatedValue(), reducedMotion
+                        );
+                final int w = getMeasuredWidth();
+                final int h = getMeasuredHeight();
+                if (w > 0 && h > 0) {
+                    setPivotX(w * 0.5f);
+                    setPivotY(h * 0.5f);
+                }
+                setScaleX(frame.getScaleX());
+                setScaleY(frame.getScaleY());
+            });
             jellyAnim.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {

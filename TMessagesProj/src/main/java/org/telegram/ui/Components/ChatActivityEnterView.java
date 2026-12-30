@@ -7497,8 +7497,13 @@ public class ChatActivityEnterView extends FrameLayout implements
                         sendButton.invalidate();
                     }
                 };
-                sendPopupWindow.setAnimationEnabled(false);
-                sendPopupWindow.setAnimationStyle(R.style.PopupContextAnimation2);
+                if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                    sendPopupWindow.setAnimationEnabled(true);
+                    sendPopupWindow.setAnimationStyle(0);
+                } else {
+                    sendPopupWindow.setAnimationEnabled(false);
+                    sendPopupWindow.setAnimationStyle(R.style.PopupContextAnimation2);
+                }
                 sendPopupWindow.setOutsideTouchable(true);
                 sendPopupWindow.setClippingEnabled(true);
                 sendPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
@@ -7531,6 +7536,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 y = location[1] + view.getMeasuredHeight();
             } else {
                 y = location[1] - sendPopupLayout.getMeasuredHeight() - dp(2);
+            }
+            if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                sendPopupWindow.setJellyAnchorView(view);
+                sendPopupWindow.setJellyAnchorPivot(0.92f, y < location[1] ? 0.94f : 0.06f);
             }
             sendPopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - sendPopupLayout.getMeasuredWidth() + dp(8), y);
             sendPopupWindow.dimBehind();

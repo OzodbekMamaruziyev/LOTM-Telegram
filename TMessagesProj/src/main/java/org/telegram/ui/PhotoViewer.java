@@ -3128,6 +3128,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
+            org.telegram.ui.liquidglass.LiquidGlassTouchJellyDispatcher.onRootViewTouch(this, ev);
             textSelectionHelper.getOverlayView(getContext()).checkCancelAction(ev);
             if (textSelectionHelper.isInSelectionMode()) {
                 if (textSelectionHelper.getOverlayView(getContext()).onTouchEvent(ev)) {

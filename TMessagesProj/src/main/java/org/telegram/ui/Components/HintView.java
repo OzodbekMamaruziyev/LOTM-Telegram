@@ -362,13 +362,38 @@ public class HintView extends FrameLayout {
             if (useScale) {
                 setPivotX(arrowImageView.getX() + arrowImageView.getMeasuredWidth() / 2f);
                 setPivotY(arrowImageView.getY() + arrowImageView.getMeasuredHeight() / 2f);
-                animatorSet.playTogether(
-                        ObjectAnimator.ofFloat(this, View.ALPHA, 0.0f, 1.0f),
-                        ObjectAnimator.ofFloat(this, View.SCALE_Y, 0.5f, 1.0f),
-                        ObjectAnimator.ofFloat(this, View.SCALE_X, 0.5f, 1.0f)
-                );
-                animatorSet.setDuration(350);
-                animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                    final boolean reducedMotion = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
+                    final float dur = reducedMotion
+                            ? org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.REDUCED_MOTION_DURATION_MS
+                            : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.HINT_ENTER_MS;
+                    org.telegram.ui.liquidglass.MenuBloomFrame f0 =
+                            org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeHintEnterFrame(0f, true, reducedMotion);
+                    setScaleX(f0.getScaleX());
+                    setScaleY(f0.getScaleY());
+                    setAlpha(f0.getAlpha());
+                    android.animation.ValueAnimator bloomAnim = android.animation.ValueAnimator.ofFloat(0f, dur);
+                    bloomAnim.setDuration((long) dur);
+                    bloomAnim.setInterpolator(new android.view.animation.LinearInterpolator());
+                    bloomAnim.addUpdateListener(a -> {
+                        org.telegram.ui.liquidglass.MenuBloomFrame frame =
+                                org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeHintEnterFrame(
+                                        (float) a.getAnimatedValue(), true, reducedMotion
+                                );
+                        setScaleX(frame.getScaleX());
+                        setScaleY(frame.getScaleY());
+                        setAlpha(frame.getAlpha());
+                    });
+                    animatorSet.playTogether(bloomAnim);
+                } else {
+                    animatorSet.playTogether(
+                            ObjectAnimator.ofFloat(this, View.ALPHA, 0.0f, 1.0f),
+                            ObjectAnimator.ofFloat(this, View.SCALE_Y, 0.5f, 1.0f),
+                            ObjectAnimator.ofFloat(this, View.SCALE_X, 0.5f, 1.0f)
+                    );
+                    animatorSet.setDuration(350);
+                    animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                }
             } else {
                 animatorSet.playTogether(
                         ObjectAnimator.ofFloat(this, View.ALPHA, 0.0f, 1.0f)
@@ -378,15 +403,27 @@ public class HintView extends FrameLayout {
             animatorSet.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
+                    setScaleX(1f);
+                    setScaleY(1f);
+                    setAlpha(1f);
                     animatorSet = null;
                     if (!hasCloseButton) {
                         AndroidUtilities.runOnUIThread(hideRunnable = () -> hide(), showingDuration);
                     }
                 }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    setScaleX(1f);
+                    setScaleY(1f);
+                    setAlpha(1f);
+                }
             });
 
             animatorSet.start();
         } else {
+            setScaleX(1f);
+            setScaleY(1f);
             setAlpha(1.0f);
         }
 
@@ -527,13 +564,31 @@ public class HintView extends FrameLayout {
         if (animate) {
             animatorSet = new AnimatorSet();
             if (useScale) {
-                animatorSet.playTogether(
-                        ObjectAnimator.ofFloat(this, View.ALPHA, 1.0f, 0.0f),
-                        ObjectAnimator.ofFloat(this, View.SCALE_Y, 1.0f, 0.5f),
-                        ObjectAnimator.ofFloat(this, View.SCALE_X, 1.0f, 0.5f)
-                );
-                animatorSet.setDuration(150);
-                animatorSet.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                    final boolean reducedMotion = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
+                    final float dur = reducedMotion ? 140f : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.HINT_EXIT_MS;
+                    android.animation.ValueAnimator retractAnim = android.animation.ValueAnimator.ofFloat(0f, dur);
+                    retractAnim.setDuration((long) dur);
+                    retractAnim.setInterpolator(new android.view.animation.LinearInterpolator());
+                    retractAnim.addUpdateListener(a -> {
+                        org.telegram.ui.liquidglass.MenuBloomFrame frame =
+                                org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeHintExitFrame(
+                                        (float) a.getAnimatedValue(), true, reducedMotion
+                                );
+                        setScaleX(frame.getScaleX());
+                        setScaleY(frame.getScaleY());
+                        setAlpha(frame.getAlpha());
+                    });
+                    animatorSet.playTogether(retractAnim);
+                } else {
+                    animatorSet.playTogether(
+                            ObjectAnimator.ofFloat(this, View.ALPHA, 1.0f, 0.0f),
+                            ObjectAnimator.ofFloat(this, View.SCALE_Y, 1.0f, 0.5f),
+                            ObjectAnimator.ofFloat(this, View.SCALE_X, 1.0f, 0.5f)
+                    );
+                    animatorSet.setDuration(150);
+                    animatorSet.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                }
             } else {
                 animatorSet.playTogether(
                         ObjectAnimator.ofFloat(this, View.ALPHA, 0.0f)
@@ -544,6 +599,8 @@ public class HintView extends FrameLayout {
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     setVisibility(View.INVISIBLE);
+                    setScaleX(1f);
+                    setScaleY(1f);
                     if (visibleListener != null) {
                         visibleListener.onVisible(false);
                     }

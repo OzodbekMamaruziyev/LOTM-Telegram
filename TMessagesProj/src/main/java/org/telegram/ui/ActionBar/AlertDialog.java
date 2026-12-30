@@ -1919,8 +1919,11 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         cancelWindowAnimation();
         if (!fromExit) {
             if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
-                containerView.setScaleX(0.80f);
-                containerView.setScaleY(0.88f);
+                final boolean reducedMotion = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
+                final org.telegram.ui.liquidglass.MenuBloomFrame f0 =
+                        org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeDialogEnterFrame(0f, reducedMotion);
+                containerView.setScaleX(f0.getScaleX());
+                containerView.setScaleY(f0.getScaleY());
             } else {
                 containerView.setScaleX(WINDOW_ANIMATION_SCALE);
                 containerView.setScaleY(WINDOW_ANIMATION_SCALE);
@@ -1982,40 +1985,106 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     }
 
     private AnimatorSet createWindowAnimator(float scale, float alpha) {
-        final boolean isJellyEnter = scale == 1f && alpha == 1f
-                && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+        final boolean jellyEnabled = org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+        final AnimatorSet set = new AnimatorSet();
+        if (jellyEnabled) {
+            final boolean isEnter = alpha == 1f;
+            final boolean reducedMotion = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
+            final float dur = isEnter
+                    ? (reducedMotion ? org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.REDUCED_MOTION_DURATION_MS : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.DIALOG_ENTER_MS)
+                    : (reducedMotion ? 140f : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.DIALOG_EXIT_MS);
+            final ArrayList<View> btnItems = new ArrayList<>();
+            if (isEnter && buttonsLayout != null) {
+                for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+                    View child = buttonsLayout.getChildAt(i);
+                    if (child != null && child.getVisibility() == View.VISIBLE) {
+                        btnItems.add(child);
+                        child.setAlpha(0f);
+                        if (!reducedMotion) {
+                            child.setTranslationY(dp(6));
+                        }
+                    }
+                }
+            }
+            final int btnCount = btnItems.size();
+            final float btnSlidePx = dp(6);
+            final ValueAnimator bloomAnim = ValueAnimator.ofFloat(0f, dur);
+            bloomAnim.setDuration((long) dur);
+            bloomAnim.setInterpolator(new android.view.animation.LinearInterpolator());
+            bloomAnim.addUpdateListener(a -> {
+                final float elapsedMs = (float) a.getAnimatedValue();
+                final org.telegram.ui.liquidglass.MenuBloomFrame frame = isEnter
+                        ? org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeDialogEnterFrame(elapsedMs, reducedMotion)
+                        : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeDialogExitFrame(elapsedMs, reducedMotion);
+                if (containerView != null) {
+                    final int w = containerView.getMeasuredWidth();
+                    final int h = containerView.getMeasuredHeight();
+                    if (w > 0 && h > 0) {
+                        containerView.setPivotX(w * 0.5f);
+                        containerView.setPivotY(h * 0.5f);
+                    }
+                    containerView.setScaleX(frame.getScaleX());
+                    containerView.setScaleY(frame.getScaleY());
+                }
+                if (windowContentView != null) {
+                    windowContentView.setAlpha(frame.getAlpha());
+                }
+                if (isEnter && btnCount > 0) {
+                    for (int i = 0; i < btnCount; i++) {
+                        View btn = btnItems.get(i);
+                        org.telegram.ui.liquidglass.MenuItemFrame mf =
+                                org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeOpenItemFrame(
+                                        elapsedMs, i, btnCount, false, btnSlidePx, reducedMotion
+                                );
+                        btn.setAlpha(mf.getAlpha() * (btn.isEnabled() ? 1f : 0.5f));
+                        btn.setTranslationY(mf.getTranslationYPx());
+                    }
+                }
+            });
+            set.playTogether(bloomAnim);
+            set.addListener(new AnimatorListenerAdapter() {
+                private void restoreEnter() {
+                    if (!isEnter) return;
+                    if (containerView != null) {
+                        containerView.setScaleX(1f);
+                        containerView.setScaleY(1f);
+                    }
+                    if (windowContentView != null) {
+                        windowContentView.setAlpha(1f);
+                    }
+                    for (int i = 0; i < btnCount; i++) {
+                        View btn = btnItems.get(i);
+                        btn.setAlpha(btn.isEnabled() ? 1f : 0.5f);
+                        btn.setTranslationY(0f);
+                    }
+                }
+
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    restoreEnter();
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    restoreEnter();
+                }
+            });
+            return set;
+        }
         final Interpolator alphaInterpolator = new DecelerateInterpolator(1.5f);
         final ArrayList<Animator> animators = new ArrayList<>();
         final ObjectAnimator scaleX = ObjectAnimator.ofFloat(containerView, View.SCALE_X, containerView.getScaleX(), scale);
         final ObjectAnimator scaleY = ObjectAnimator.ofFloat(containerView, View.SCALE_Y, containerView.getScaleY(), scale);
         final ObjectAnimator alphaAnimator = ObjectAnimator.ofFloat(windowContentView, View.ALPHA, windowContentView.getAlpha(), alpha);
-        if (isJellyEnter) {
-            scaleX.setDuration(310).setInterpolator(new OvershootInterpolator(1.65f));
-            scaleY.setDuration(360).setInterpolator(new OvershootInterpolator(1.35f));
-            alphaAnimator.setDuration(180).setInterpolator(alphaInterpolator);
-        } else {
-            // decelerate_quint and decelerate_cubic of the system's animations
-            final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
-            scaleX.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
-            scaleY.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
-            alphaAnimator.setDuration(WINDOW_ANIMATION_ALPHA_DURATION).setInterpolator(alphaInterpolator);
-        }
+        // decelerate_quint and decelerate_cubic of the system's animations
+        final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
+        scaleX.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+        scaleY.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
+        alphaAnimator.setDuration(WINDOW_ANIMATION_ALPHA_DURATION).setInterpolator(alphaInterpolator);
         animators.add(scaleX);
         animators.add(scaleY);
         animators.add(alphaAnimator);
-        final AnimatorSet set = new AnimatorSet();
         set.playTogether(animators);
-        if (isJellyEnter) {
-            set.addListener(new AnimatorListenerAdapter() {
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    if (containerView != null) {
-                        containerView.setScaleX(scale);
-                        containerView.setScaleY(scale);
-                    }
-                }
-            });
-        }
         return set;
     }
 
@@ -2028,7 +2097,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     @Override
     public boolean dispatchTouchEvent(@NonNull MotionEvent ev) {
         // closing: no second tap on a button
-        return exiting || super.dispatchTouchEvent(ev);
+        if (exiting) {
+            return true;
+        }
+        if (getWindow() != null) {
+            org.telegram.ui.liquidglass.LiquidGlassTouchJellyDispatcher.onRootViewTouch(getWindow().peekDecorView(), ev);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override

@@ -489,7 +489,7 @@ private fun LiquidGlassSettingsScreen(
                 )
                 AnimationToggleRow(
                     title = "LOTM «Gray Fog» atmosferasi",
-                    subtitle = "Kirish, profil va Story fonida sekin suzuvchi mistik tuman zarralari",
+                    subtitle = "Kirish va profil fonida sekin suzuvchi mistik tuman zarralari",
                     checked = lotmGrayFog,
                     accentColor = Color(0xFFB59CFF),
                     isDark = isDark,
@@ -501,10 +501,12 @@ private fun LiquidGlassSettingsScreen(
         }
 
         // Reset Button
+        val resetInteraction = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
+                .liquidJellyTap(enabled = true, interactionSource = resetInteraction, isWide = true)
                 .clip(RoundedCornerShape(24.dp))
                 .background(
                     Brush.horizontalGradient(
@@ -525,7 +527,7 @@ private fun LiquidGlassSettingsScreen(
                     shape = RoundedCornerShape(24.dp)
                 )
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = resetInteraction,
                     indication = null
                 ) {
                     LiquidGlassPreferences.resetToDefaults()
@@ -919,6 +921,30 @@ private fun SettingSliderHeader(
 }
 
 @Composable
+private fun Modifier.liquidJellyTap(
+    enabled: Boolean = true,
+    interactionSource: MutableInteractionSource,
+    isWide: Boolean = false
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val jellyOn = enabled && LiquidGlassJellyAnimator.isJellyEnabled()
+    val scaleX by animateFloatAsState(
+        targetValue = if (jellyOn && pressed) (if (isWide) 0.972f else 1.06f) else 1f,
+        animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+        label = "jellyScaleX"
+    )
+    val scaleY by animateFloatAsState(
+        targetValue = if (jellyOn && pressed) (if (isWide) 0.935f else 0.90f) else 1f,
+        animationSpec = spring(dampingRatio = 0.38f, stiffness = 480f),
+        label = "jellyScaleY"
+    )
+    return this.graphicsLayer {
+        this.scaleX = scaleX
+        this.scaleY = scaleY
+    }
+}
+
+@Composable
 private fun PresetChip(
     label: String,
     selected: Boolean,
@@ -928,9 +954,11 @@ private fun PresetChip(
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .height(34.dp)
+            .liquidJellyTap(enabled = true, interactionSource = interactionSource, isWide = false)
             .clip(shape)
             .background(
                 if (selected) accentColor.copy(alpha = if (isDark) 0.34f else 0.20f)
@@ -944,7 +972,7 @@ private fun PresetChip(
                 shape = shape
             )
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             ),
@@ -995,6 +1023,7 @@ private fun LiquidGlassToggle(
     Box(
         modifier = Modifier
             .size(width = 58.dp, height = 34.dp)
+            .liquidJellyTap(enabled = true, interactionSource = interactionSource, isWide = false)
             .graphicsLayer { clip = false }
             .clickable(
                 interactionSource = interactionSource,

@@ -1189,8 +1189,16 @@ public class HintView2 extends View {
         float alpha = useAlpha ? showT : 1;
         canvas.save();
         if (showT < 1 && useScale) {
-            final float scale = lerp(.75f, 1f, showT);
-            canvas.scale(scale, scale, arrowX, arrowY);
+            if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()
+                    && !org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext())) {
+                final boolean verticalAxis = (direction == DIRECTION_TOP || direction == DIRECTION_BOTTOM);
+                final float sx = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeHint2ScaleX(showT, shown, verticalAxis);
+                final float sy = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeHint2ScaleY(showT, shown, verticalAxis);
+                canvas.scale(sx, sy, arrowX, arrowY);
+            } else {
+                final float scale = lerp(.75f, 1f, showT);
+                canvas.scale(scale, scale, arrowX, arrowY);
+            }
         }
         float bounceScale = bounce.getScale(.025f);
         if (bounceScale != 1) {

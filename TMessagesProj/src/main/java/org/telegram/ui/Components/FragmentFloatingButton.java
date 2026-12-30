@@ -344,8 +344,13 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         }
 
         v.setAlpha(f);
-        v.setScaleX(lerp(0.4f, 1f, f));
-        v.setScaleY(lerp(0.4f, 1f, f));
+        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            v.setScaleX(org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeFabBloomScaleX(f));
+            v.setScaleY(org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeFabBloomScaleY(f));
+        } else {
+            v.setScaleX(lerp(0.4f, 1f, f));
+            v.setScaleY(lerp(0.4f, 1f, f));
+        }
         v.setVisibility(f > 0 ? VISIBLE : GONE);
     }
 }

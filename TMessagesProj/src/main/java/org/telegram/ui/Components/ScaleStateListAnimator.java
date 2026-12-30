@@ -20,19 +20,20 @@ public class ScaleStateListAnimator {
         AnimatorSet pressedAnimator = new AnimatorSet();
         AnimatorSet defaultAnimator = new AnimatorSet();
         if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            final float s = Math.max(scale, 0.055f);
             pressedAnimator.playTogether(
-                    ObjectAnimator.ofFloat(view, View.SCALE_X, 1f - scale * 0.65f),
-                    ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f - scale * 1.25f)
+                    ObjectAnimator.ofFloat(view, View.SCALE_X, 1f + s * 0.45f),
+                    ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f - s * 1.35f)
             );
             pressedAnimator.setDuration(85);
 
             ObjectAnimator releaseX = ObjectAnimator.ofFloat(view, View.SCALE_X, 1f);
-            releaseX.setDuration(360);
-            releaseX.setInterpolator(new OvershootInterpolator(tension * 1.35f));
+            releaseX.setDuration(380);
+            releaseX.setInterpolator(new OvershootInterpolator(tension * 1.45f));
 
             ObjectAnimator releaseY = ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f);
-            releaseY.setDuration(430);
-            releaseY.setInterpolator(new OvershootInterpolator(tension * 1.50f));
+            releaseY.setDuration(450);
+            releaseY.setInterpolator(new OvershootInterpolator(tension * 1.65f));
 
             defaultAnimator.playTogether(releaseX, releaseY);
         } else {

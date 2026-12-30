@@ -1991,7 +1991,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
             animators.add(navigationBarAnimation);
             appendOpenAnimator(true, animators);
-            final boolean useSheetJelly = !transitionFromRight && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+            final boolean useSheetJelly = !transitionFromRight
+                    && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()
+                    && !org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
             if (useSheetJelly) {
                 ValueAnimator sheetJelly = ValueAnimator.ofFloat(0f, 1f);
                 sheetJelly.addUpdateListener(a ->
@@ -2197,6 +2199,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         if (dismissed) {
             return false;
         }
+        org.telegram.ui.liquidglass.LiquidGlassTouchJellyDispatcher.onRootViewTouch(container, ev);
         return super.dispatchTouchEvent(ev);
     }
 
@@ -2293,6 +2296,17 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, 0));
                 animators.add(navigationBarAnimation);
                 appendOpenAnimator(false, animators);
+                final boolean useSheetDismissJelly = !transitionFromRight
+                        && containerView != null
+                        && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()
+                        && !org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
+                if (useSheetDismissJelly) {
+                    ValueAnimator sheetDismissJelly = ValueAnimator.ofFloat(0f, 1f);
+                    sheetDismissJelly.addUpdateListener(a ->
+                            org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.applySheetDismissJelly(containerView, (float) a.getAnimatedValue())
+                    );
+                    animators.add(sheetDismissJelly);
+                }
                 currentSheetAnimation.playTogether(animators);
 
                 if (transitionFromRight) {
@@ -2308,6 +2322,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         if (currentSheetAnimation != null && currentSheetAnimation.equals(animation)) {
                             currentSheetAnimation = null;
                             currentSheetAnimationType = 0;
+                            if (containerView != null) {
+                                org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(containerView);
+                            }
                             AndroidUtilities.runOnUIThread(() -> {
                                 try {
                                     dismissInternal();
@@ -2324,6 +2341,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         if (currentSheetAnimation != null && currentSheetAnimation.equals(animation)) {
                             currentSheetAnimation = null;
                             currentSheetAnimationType = 0;
+                            if (containerView != null) {
+                                org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(containerView);
+                            }
                         }
                     }
                 });

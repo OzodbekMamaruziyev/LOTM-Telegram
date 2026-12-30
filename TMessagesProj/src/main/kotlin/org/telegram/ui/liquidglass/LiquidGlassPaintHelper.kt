@@ -733,6 +733,117 @@ object LiquidGlassPaintHelper {
         drawGlassOverlayOnly(canvas, thumbRect, thumbR, false, if (lift > 0.1f) 1f else 0.92f, isPressed || lift > 0.25f)
     }
 
+    /**
+     * Renders the high-fidelity frosted-glass popup card surface for the 3-Dot Liquid Bloom menu:
+     * - Subtle dark frosted tint (`rgba(15, 23, 42, 0.72)` softened so Blur3 backdrop shines through)
+     * - Aqua-blue refraction highlight hugging the origin anchor corner (`rgba(59, 130, 246, 0.35)`)
+     * - Liquid surface-tension upper sheen + delicate `1dp` inner glow border (`rgba(255, 255, 255, 0.14)`)
+     */
+    @JvmStatic
+    fun drawLiquidBloomPopupSurface(
+        canvas: Canvas,
+        rect: RectF,
+        cornerRadiusPx: Float,
+        originNormX: Float,
+        originNormY: Float,
+        isDark: Boolean,
+        alphaMultiplier: Float,
+        dpr: Float
+    ) {
+        if (!LiquidGlassPreferences.enabled) return
+        val w = rect.width()
+        val h = rect.height()
+        if (w <= 4f || h <= 4f || alphaMultiplier <= 0.01f) return
+
+        val safeDpr = dpr.coerceAtLeast(1f)
+        val a = alphaMultiplier.coerceIn(0f, 1f)
+        val r = cornerRadiusPx.coerceIn(0f, minOf(w, h) * 0.5f)
+        val rimScale = LiquidGlassPreferences.effectiveSpecularStrength().coerceIn(0.25f, 1.4f)
+
+        clipPath.reset()
+        clipPath.addRoundRect(rect, r, r, Path.Direction.CW)
+
+        canvas.save()
+        canvas.clipPath(clipPath)
+
+        // 1. Subtle frosted tint layer allowing native Blur3 backdrop to refract cleanly behind it
+        val tintBaseAlpha = if (isDark) LiquidGlassPreferences.computeGlassAlpha(0.54f) else LiquidGlassPreferences.computeGlassAlpha(0.46f)
+        val tintAlpha = (tintBaseAlpha * 255f * a * 0.72f).toInt().coerceIn(0, 184)
+        if (tintAlpha > 1) {
+            fillPaint.shader = null
+            fillPaint.color = if (isDark) {
+                Color.argb(tintAlpha, 15, 23, 42)
+            } else {
+                Color.argb(tintAlpha, 242, 246, 252)
+            }
+            canvas.drawRect(rect, fillPaint)
+        }
+
+        // 2. Soft aqua-blue refraction highlight along the top-right / anchor origin corner
+        val ox = rect.left + w * originNormX.coerceIn(0f, 1f)
+        val oy = rect.top + h * originNormY.coerceIn(0f, 1f)
+        val glowRadius = maxOf(w, h) * 0.62f
+        val aquaAlpha = ((if (isDark) 0x59 else 0x42) * a * rimScale).toInt().coerceIn(0, 128)
+        if (aquaAlpha > 1) {
+            glowPaint.shader = RadialGradient(
+                ox, oy, glowRadius.coerceAtLeast(4f),
+                intArrayOf(
+                    Color.argb(aquaAlpha, 59, 130, 246),
+                    Color.argb((aquaAlpha * 0.40f).toInt(), 56, 189, 248),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            glowPaint.alpha = 255
+            canvas.drawRect(rect, glowPaint)
+            glowPaint.shader = null
+        }
+
+        // 3. Delicate liquid surface-tension bevel sheen across the top curve
+        val sheenH = minOf(h * 0.36f, 44f * safeDpr)
+        val sheenTopA = ((if (isDark) 36 else 72) * a * rimScale).toInt().coerceIn(0, 120)
+        sheenPaint.shader = LinearGradient(
+            rect.centerX(), rect.top, rect.centerX(), rect.top + sheenH,
+            intArrayOf(
+                Color.argb(sheenTopA, 255, 255, 255),
+                Color.argb((sheenTopA * 0.16f).toInt(), 255, 255, 255),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        sheenPaint.alpha = 255
+        canvas.drawRect(rect.left, rect.top, rect.right, rect.top + sheenH, sheenPaint)
+        sheenPaint.shader = null
+
+        canvas.restore()
+
+        // 4. Delicate 1dp inner glow border (rgba(255,255,255,0.14) brightening toward anchor origin corner)
+        val strokeW = (1.0f * safeDpr).coerceIn(1.0f, 2.4f)
+        val halfS = strokeW * 0.5f
+        rimRect.set(rect.left + halfS, rect.top + halfS, rect.right - halfS, rect.bottom - halfS)
+        val rimR = (r - halfS).coerceAtLeast(0f)
+        val borderBaseA = ((if (isDark) 36 else 92) * a * rimScale).toInt().coerceIn(0, 160) // ~0.14 alpha on dark
+        val borderBrightA = ((if (isDark) 108 else 210) * a * rimScale).toInt().coerceIn(0, 235) // ~0.42 near origin
+        val endX = rect.left + w * (1f - originNormX.coerceIn(0f, 1f))
+        val endY = rect.top + h * (1f - originNormY.coerceIn(0f, 1f))
+        rimPaint.strokeWidth = strokeW
+        rimPaint.shader = LinearGradient(
+            ox, oy, endX, endY,
+            intArrayOf(
+                Color.argb(borderBrightA, 255, 255, 255),
+                Color.argb((borderBaseA * 1.45f).toInt().coerceIn(0, 190), 210, 230, 255),
+                Color.argb(borderBaseA, 255, 255, 255)
+            ),
+            floatArrayOf(0f, 0.34f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        rimPaint.alpha = 255
+        canvas.drawRoundRect(rimRect, rimR, rimR, rimPaint)
+        rimPaint.shader = null
+    }
+
     // Small helper so Kotlin compiles cleanly without Compose Color import
     private fun Color(argb: Long): Int = argb.toInt()
 }

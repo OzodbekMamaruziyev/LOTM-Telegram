@@ -6915,6 +6915,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     }
 
     @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+        org.telegram.ui.liquidglass.LiquidGlassTouchJellyDispatcher.onActivityTouch(this, ev);
+        return super.dispatchTouchEvent(ev);
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         isResumed = false;

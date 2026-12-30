@@ -575,20 +575,6 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                 protected void dispatchDraw(Canvas canvas) {
                     float blackoutAlpha = getBlackoutAlpha();
                     canvas.drawColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (255 * blackoutAlpha)));
-                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
-                            && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()
-                            && (progressToDismiss > 0.02f || progressToOpen < 0.99f)
-                            && blackoutAlpha > 0.05f) {
-                        org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
-                                canvas,
-                                getMeasuredWidth(),
-                                getMeasuredHeight(),
-                                AndroidUtilities.density,
-                                true,
-                                0.48f * blackoutAlpha,
-                                false
-                        );
-                    }
 
                     if (ATTACH_TO_FRAGMENT) {
                         boolean localFullyVisible = progressToOpen * (1f - progressToDismiss) == 1f;
@@ -895,6 +881,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 
                 @Override
                 public boolean dispatchTouchEvent(MotionEvent ev) {
+                    org.telegram.ui.liquidglass.LiquidGlassTouchJellyDispatcher.onRootViewTouch(this, ev);
                     boolean swipeToReplyCancelled = false;
                     PeerStoriesView peerStoriesView = storiesViewPager.getCurrentPeerView();
                     if (peerStoriesView != null && peerStoriesView.checkTextSelectionEvent(ev)) {
