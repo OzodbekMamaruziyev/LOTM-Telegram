@@ -813,4 +813,75 @@ class LiquidGlassShaderContractTest {
         assertTrue(LiquidGlassMenuBloomPhysics.computeHintEnterFrame(75f, true, true).scaleY <= 1f)
         assertTrue(LiquidGlassMenuBloomPhysics.computeReactionsBloomFrame(75f, true).scaleY <= 1f)
     }
+
+    @Test
+    fun dockHapticsPreferenceAndImpactBounds() {
+        try {
+            LiquidGlassPreferences.resetToDefaults()
+            assertTrue(LiquidGlassPreferences.dockHapticsEnabled)
+            LiquidGlassPreferences.dockHapticsEnabled = false
+            assertFalse(LiquidGlassPreferences.dockHapticsEnabled)
+            LiquidGlassPreferences.resetToDefaults()
+            assertTrue(LiquidGlassPreferences.dockHapticsEnabled)
+
+            val d0 = LiquidGlassHaptics.computeWallImpactDurationMs(0f)
+            val dMid = LiquidGlassHaptics.computeWallImpactDurationMs(0.5f)
+            val d1 = LiquidGlassHaptics.computeWallImpactDurationMs(1f)
+            val dClamp = LiquidGlassHaptics.computeWallImpactDurationMs(2f)
+            assertTrue("Duration must be in 14..30 and monotonic: $d0, $dMid, $d1", d0 == 14L && dMid in 15L..29L && d1 == 30L && dClamp == 30L)
+
+            val a0 = LiquidGlassHaptics.computeWallImpactAmplitude(0f)
+            val aMid = LiquidGlassHaptics.computeWallImpactAmplitude(0.5f)
+            val a1 = LiquidGlassHaptics.computeWallImpactAmplitude(1f)
+            val aClamp = LiquidGlassHaptics.computeWallImpactAmplitude(-1f)
+            assertTrue("Amplitude must be in 115..245 and monotonic: $a0, $aMid, $a1", a0 == 115 && aMid in 116..244 && a1 == 245 && aClamp == 115)
+        } finally {
+            LiquidGlassPreferences.resetToDefaults()
+        }
+    }
+
+    @Test
+    fun screenBackNavigationJellyCurves() {
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenBackExitScaleX(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenBackExitScaleY(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenBackReturnScaleX(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenBackReturnScaleY(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computePredictiveBackScaleX(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computePredictiveBackScaleY(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSwipeBackUnderScaleX(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeSwipeBackUnderScaleY(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenSettleScaleX(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenSettleScaleX(1f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenSettleScaleY(0f), 0f)
+        assertEquals(1f, LiquidGlassJellyAnimator.computeScreenSettleScaleY(1f), 0f)
+
+        var sawReturnAsymmetry = false
+        var sawSettleAntiPhase = false
+        for (i in 1 until 20) {
+            val p = i / 20f
+            val ex = LiquidGlassJellyAnimator.computeScreenBackExitScaleX(p)
+            val ey = LiquidGlassJellyAnimator.computeScreenBackExitScaleY(p)
+            assertTrue("Back exit out of bounds at $p: $ex $ey", ex in 0.90f..1f && ey in 0.94f..1.03f)
+
+            val rx = LiquidGlassJellyAnimator.computeScreenBackReturnScaleX(p)
+            val ry = LiquidGlassJellyAnimator.computeScreenBackReturnScaleY(p)
+            assertTrue("Back return out of bounds at $p: $rx $ry", rx in 0.94f..1.03f && ry in 0.95f..1.03f)
+            if (kotlin.math.abs(rx - ry) > 0.005f) sawReturnAsymmetry = true
+
+            val px = LiquidGlassJellyAnimator.computePredictiveBackScaleX(p)
+            val py = LiquidGlassJellyAnimator.computePredictiveBackScaleY(p)
+            assertTrue("Predictive back must squash X and stretch Y: $px $py", px in 0.96f..1f && py in 1f..1.025f)
+
+            val ux = LiquidGlassJellyAnimator.computeSwipeBackUnderScaleX(p)
+            val uy = LiquidGlassJellyAnimator.computeSwipeBackUnderScaleY(p)
+            assertTrue("Swipe under-scale out of bounds at $p: $ux $uy", ux in 0.96f..1f && uy in 0.97f..1f)
+
+            val sx = LiquidGlassJellyAnimator.computeScreenSettleScaleX(p)
+            val sy = LiquidGlassJellyAnimator.computeScreenSettleScaleY(p)
+            assertTrue("Settle scale out of bounds at $p: $sx $sy", sx in 0.97f..1.03f && sy in 0.97f..1.03f)
+            if ((sx - 1f) * (sy - 1f) < -1e-6f) sawSettleAntiPhase = true
+        }
+        assertTrue("Expected asymmetric back-return jelly", sawReturnAsymmetry)
+        assertTrue("Expected anti-phase screen settle jelly", sawSettleAntiPhase)
+    }
 }

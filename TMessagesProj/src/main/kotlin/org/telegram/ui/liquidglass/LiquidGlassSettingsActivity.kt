@@ -134,7 +134,10 @@ private fun LiquidGlassSettingsScreen(
     val waterEnabled = LiquidGlassPreferences.waterEffectEnabled
     val waterIntensity = LiquidGlassPreferences.waterIntensity
     val rimStrength = LiquidGlassPreferences.specularRimStrength
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val hostView = androidx.compose.ui.platform.LocalView.current
     val dockPhysics = LiquidGlassPreferences.dockPhysicsBounce
+    val dockHaptics = LiquidGlassPreferences.dockHapticsEnabled
     val gyroSpecular = LiquidGlassPreferences.gyroSpecularEnabled
     val metaballAnimations = LiquidGlassPreferences.metaballAnimationsEnabled
     val dynamicIsland = LiquidGlassPreferences.dynamicIslandEnabled
@@ -395,37 +398,43 @@ private fun LiquidGlassSettingsScreen(
             }
         }
 
-        // Dock Physics Bounce Card
+        // Dock Physics Bounce & Haptics Card
         LiquidGlassPanel(
             isDark = isDark,
             cornerRadius = 22.dp,
             style = previewStyle,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    BasicText(
-                        text = "Dock fizikasi va urilish effekti",
-                        style = TextStyle(color = textPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    BasicText(
-                        text = "Pastki menyudagi linzani surib yuborganda devorga urilib sakraydi va to‘xtagan bo‘limda qoladi",
-                        style = TextStyle(color = textSecondary, fontSize = 12.sp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                LiquidGlassToggle(
+                AnimationToggleRow(
+                    title = "Dock fizikasi va urilish effekti",
+                    subtitle = "Pastki menyudagi linzani surib yuborganda devorga urilib sakraydi va to‘xtagan bo‘limda qoladi",
                     checked = dockPhysics,
                     accentColor = accentColor,
                     isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
                     onCheckedChange = { LiquidGlassPreferences.dockPhysicsBounce = it }
+                )
+                AnimationToggleRow(
+                    title = "Dock tebranishi (Vibratsiya)",
+                    subtitle = "Pastki shisha chap/o‘ng chetga urilganda va bo‘lim almashganda tebranish beradi",
+                    checked = dockHaptics,
+                    accentColor = Color(0xFF4CC9FF),
+                    isDark = isDark,
+                    textPrimary = textPrimary,
+                    textSecondary = textSecondary,
+                    onCheckedChange = { enabledNow ->
+                        LiquidGlassPreferences.dockHapticsEnabled = enabledNow
+                        if (enabledNow) {
+                            LiquidGlassHaptics.performDockWallImpact(context, hostView, 0.65f)
+                        }
+                    }
                 )
             }
         }

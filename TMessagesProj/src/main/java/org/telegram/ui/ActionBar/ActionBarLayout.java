@@ -1088,6 +1088,23 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
             }
         }
+        if (containerViewBack != null && containerViewBack.getVisibility() == View.VISIBLE && containerView.getMeasuredWidth() > 0) {
+            if (value > 0f && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()
+                    && !org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext())) {
+                final float underProgress = Utilities.clamp01(value / containerView.getMeasuredWidth());
+                final int bw = containerViewBack.getMeasuredWidth();
+                final int bh = containerViewBack.getMeasuredHeight();
+                if (bw > 0 && bh > 0) {
+                    containerViewBack.setPivotX(bw * 0.5f);
+                    containerViewBack.setPivotY(bh * 0.5f);
+                }
+                containerViewBack.setScaleX(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeSwipeBackUnderScaleX(underProgress));
+                containerViewBack.setScaleY(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeSwipeBackUnderScaleY(underProgress));
+            } else if (value <= 0f) {
+                containerViewBack.setScaleX(1f);
+                containerViewBack.setScaleY(1f);
+            }
+        }
     }
 
     @Keep
@@ -1241,7 +1258,15 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                             clipRight += dx;
                             AndroidUtilities.rectTmp.set(translationX, 0, translationX + getWidth(), getHeight());
                         }
-                        canvas.scale(scale, scale, predictiveBackLeft ? AndroidUtilities.rectTmp.right - dp(82) : AndroidUtilities.rectTmp.left + dp(82), predictiveBackInProgress ? predictiveBackY : AndroidUtilities.rectTmp.centerY());
+                        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()
+                                && !org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext())) {
+                            final float pbProgress = clamp01(translationX / dpf2(56));
+                            final float pbScaleX = scale * org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computePredictiveBackScaleX(pbProgress);
+                            final float pbScaleY = scale * org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computePredictiveBackScaleY(pbProgress);
+                            canvas.scale(pbScaleX, pbScaleY, predictiveBackLeft ? AndroidUtilities.rectTmp.right - dp(82) : AndroidUtilities.rectTmp.left + dp(82), predictiveBackInProgress ? predictiveBackY : AndroidUtilities.rectTmp.centerY());
+                        } else {
+                            canvas.scale(scale, scale, predictiveBackLeft ? AndroidUtilities.rectTmp.right - dp(82) : AndroidUtilities.rectTmp.left + dp(82), predictiveBackInProgress ? predictiveBackY : AndroidUtilities.rectTmp.centerY());
+                        }
                     }
 
                     final RoundedCorner topLeft = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
@@ -1462,11 +1487,16 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         animationInProgress = false;
         containerView.setTranslationX(0);
         containerViewBack.setTranslationX(0);
+        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerViewBack);
+        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerView);
         containerView.setLayerType(LAYER_TYPE_NONE, null);
         setInnerTranslationX(0);
+        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.playScreenSettleJelly(containerView, !backAnimation);
     }
 
     private void prepareForMoving() {
+        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerView);
+        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerViewBack);
         maybeStartTracking = false;
         startedTracking = true;
         layoutToIgnore = containerViewBack;
@@ -1834,6 +1864,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             animationRunnable = null;
         }
         setAlpha(1.0f);
+        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerView);
+        org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerViewBack);
         containerView.setAlpha(1.0f);
         containerView.setScaleX(1.0f);
         containerView.setScaleY(1.0f);
@@ -1924,6 +1956,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
 
     private void startLayoutAnimation(final boolean open, final boolean first, final boolean preview) {
         if (first) {
+            org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerView);
+            org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.cancelAndReset(containerViewBack);
             animationProgress = 0.0f;
             lastFrameTime = System.nanoTime() / 1000000;
         }
@@ -1945,7 +1979,9 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     dt = 18;
                 }
                 lastFrameTime = newTime;
-                final boolean useScreenJelly = !preview && open && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
+                final boolean useScreenJelly = !preview
+                        && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()
+                        && !org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
                 float duration = preview && open ? 190.0f : (useScreenJelly ? 215.0f : 150.0f);
                 animationProgress += dt / duration;
                 if (animationProgress > 1.0f) {
@@ -2030,6 +2066,16 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                         }
                         containerView.invalidate();
                         invalidate();
+                    } else if (useScreenJelly) {
+                        containerViewBack.setPivotX(containerViewBack.getMeasuredWidth() * 0.85f);
+                        containerViewBack.setPivotY(containerViewBack.getMeasuredHeight() * 0.5f);
+                        containerViewBack.setTranslationX(dp(54) * interpolated);
+                        containerViewBack.setScaleX(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenBackExitScaleX(animationProgress));
+                        containerViewBack.setScaleY(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenBackExitScaleY(animationProgress));
+                        containerView.setPivotX(containerView.getMeasuredWidth() * 0.15f);
+                        containerView.setPivotY(containerView.getMeasuredHeight() * 0.5f);
+                        containerView.setScaleX(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenBackReturnScaleX(animationProgress));
+                        containerView.setScaleY(org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenBackReturnScaleY(animationProgress));
                     } else {
                         containerViewBack.setTranslationX(dp(48) * interpolated);
                     }

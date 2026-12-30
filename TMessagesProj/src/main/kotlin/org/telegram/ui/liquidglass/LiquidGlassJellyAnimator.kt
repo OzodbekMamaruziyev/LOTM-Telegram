@@ -511,4 +511,135 @@ object LiquidGlassJellyAnimator {
             view.scaleY = 1f
         }
     }
+
+    // ===== Back-navigation window Jelly physics curves =====
+
+    @JvmStatic
+    fun computeScreenBackExitScaleX(progress: Float): Float {
+        if (progress <= 0f) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        val e = LiquidGlassMenuBloomPhysics.evaluateEaseInCubicBezier(p)
+        return (1f - 0.085f * e).coerceIn(0.90f, 1f)
+    }
+
+    @JvmStatic
+    fun computeScreenBackExitScaleY(progress: Float): Float {
+        if (progress <= 0f) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        val e = LiquidGlassMenuBloomPhysics.evaluateEaseInCubicBezier(p)
+        return (1f + 0.022f * sin(p * PI.toFloat()) - 0.048f * e).coerceIn(0.94f, 1.03f)
+    }
+
+    @JvmStatic
+    fun computeScreenBackReturnScaleX(progress: Float): Float {
+        if (progress >= 1f) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        val easeOut = 1f - (1f - p).pow(3f)
+        val base = 0.952f + 0.048f * easeOut
+        val wobble = computeJellyOscillation(p, 0.020f, 1.30f, 2.9f)
+        return (base + wobble).coerceIn(0.94f, 1.03f)
+    }
+
+    @JvmStatic
+    fun computeScreenBackReturnScaleY(progress: Float): Float {
+        if (progress >= 1f) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        val easeOut = 1f - (1f - p).pow(3f)
+        val base = 0.974f + 0.026f * easeOut
+        val wobble = -computeJellyOscillation(p, 0.018f, 1.30f, 2.9f)
+        return (base + wobble).coerceIn(0.95f, 1.03f)
+    }
+
+    @JvmStatic
+    fun computePredictiveBackScaleX(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        return (1f - 0.026f * sin(p * (PI.toFloat() * 0.5f))).coerceIn(0.96f, 1f)
+    }
+
+    @JvmStatic
+    fun computePredictiveBackScaleY(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        return (1f + 0.018f * sin(p * (PI.toFloat() * 0.5f))).coerceIn(1f, 1.025f)
+    }
+
+    @JvmStatic
+    fun computeSwipeBackUnderScaleX(progress: Float): Float {
+        if (progress >= 1f) return 1f
+        if (progress <= 0f) return 0.962f
+        val p = progress.coerceIn(0f, 1f)
+        val easeOut = 1f - (1f - p) * (1f - p)
+        return (0.962f + 0.038f * easeOut).coerceIn(0.96f, 1f)
+    }
+
+    @JvmStatic
+    fun computeSwipeBackUnderScaleY(progress: Float): Float {
+        if (progress >= 1f) return 1f
+        if (progress <= 0f) return 0.976f
+        val p = progress.coerceIn(0f, 1f)
+        val easeOut = 1f - (1f - p) * (1f - p)
+        return (0.976f + 0.024f * easeOut).coerceIn(0.97f, 1f)
+    }
+
+    @JvmStatic
+    fun computeScreenSettleScaleX(progress: Float): Float {
+        if (progress <= 0f || progress >= 1f) return 1f
+        return (1f + computeJellyOscillation(progress, 0.024f, 1.35f, 3.0f)).coerceIn(0.97f, 1.03f)
+    }
+
+    @JvmStatic
+    fun computeScreenSettleScaleY(progress: Float): Float {
+        if (progress <= 0f || progress >= 1f) return 1f
+        return (1f - computeJellyOscillation(progress, 0.020f, 1.35f, 3.0f)).coerceIn(0.97f, 1.03f)
+    }
+
+    @JvmStatic
+    fun playScreenSettleJelly(view: View?, fromLeftEdge: Boolean) {
+        if (view == null) return
+        if (!isJellyEnabled() || LiquidGlassMenuBloomPhysics.isReducedMotion(view.context)) {
+            cancelAndReset(view)
+            return
+        }
+        cancelAndReset(view)
+        if (!view.isAttachedToWindow) return
+
+        val entry = activeMap.getOrPut(view) { ActiveJelly() }
+        ensureDetachListener(view, entry)
+        if (view.measuredWidth > 0 && view.measuredHeight > 0) {
+            view.pivotX = view.measuredWidth * (if (fromLeftEdge) 0.18f else 0.82f)
+            view.pivotY = view.measuredHeight * 0.5f
+        }
+        val anim = ValueAnimator.ofFloat(0f, 1f)
+        anim.duration = 260L
+        anim.interpolator = linearInterpolator
+        anim.addUpdateListener { a ->
+            val t = a.animatedValue as Float
+            view.scaleX = computeScreenSettleScaleX(t)
+            view.scaleY = computeScreenSettleScaleY(t)
+        }
+        anim.addListener(object : AnimatorListenerAdapter() {
+            private var cancelled = false
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+                if (entry.animator === animation) {
+                    view.scaleX = 1f
+                    view.scaleY = 1f
+                    entry.animator = null
+                }
+            }
+
+            override fun onAnimationEnd(animation: Animator) {
+                if (entry.animator === animation) {
+                    view.scaleX = 1f
+                    view.scaleY = 1f
+                    if (!cancelled) {
+                        cleanupEntry(view, entry)
+                    } else {
+                        entry.animator = null
+                    }
+                }
+            }
+        })
+        entry.animator = anim
+        anim.start()
+    }
 }

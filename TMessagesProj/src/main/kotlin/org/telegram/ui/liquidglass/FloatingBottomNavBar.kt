@@ -64,9 +64,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -123,6 +125,8 @@ fun FloatingBottomNavBar(
     if (tabs.isEmpty()) return
 
     val density = LocalDensity.current
+    val context = LocalContext.current
+    val hostView = LocalView.current
     val recordDensity: Density = density
     val recordLayoutDirection: LayoutDirection = LocalLayoutDirection.current
     val haptic = LocalHapticFeedback.current
@@ -316,6 +320,7 @@ fun FloatingBottomNavBar(
                         .toInt()
                         .coerceIn(0, tabs.lastIndex)
                     lastHapticTabIndex = initialTab
+                    var lastEdgeHitSide = 0
 
                     val pointerId = down.id
                     var totalDx = 0f
@@ -328,7 +333,7 @@ fun FloatingBottomNavBar(
                             longPressTriggered = true
                             isPressed = false
                             isDragging = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            LiquidGlassHaptics.performDockLongPress(context, hostView)
                             onTabLongPressed(initialTab)
                         }
                     }
@@ -367,12 +372,44 @@ fun FloatingBottomNavBar(
                             val rawOffset = (lastX - trackPaddingPx) - tabWidthPx * 0.5f
                             jellyPhysics.dragTo(scope, rawOffset, minOffset, maxOffset, tabWidthPx)
 
+                            val edgeHitThreshPx = 4f * recordDensity.density
+                            val edgeReleaseThreshPx = 1f * recordDensity.density
+                            if (rawOffset < minOffset - edgeHitThreshPx && lastEdgeHitSide != -1) {
+                                lastEdgeHitSide = -1
+                                LiquidGlassHaptics.performDockWallImpact(context, hostView, 0.72f)
+                                wallRippleWall = -1
+                                wallRippleStartMs = android.os.SystemClock.uptimeMillis()
+                                scope.launch {
+                                    wallImpactSquash.snapTo(0.55f)
+                                    wallImpactSquash.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                                }
+                                scope.launch {
+                                    dockRecoilX.snapTo(-3.2f * recordDensity.density)
+                                    dockRecoilX.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 480f))
+                                }
+                            } else if (rawOffset > maxOffset + edgeHitThreshPx && lastEdgeHitSide != 1) {
+                                lastEdgeHitSide = 1
+                                LiquidGlassHaptics.performDockWallImpact(context, hostView, 0.72f)
+                                wallRippleWall = 1
+                                wallRippleStartMs = android.os.SystemClock.uptimeMillis()
+                                scope.launch {
+                                    wallImpactSquash.snapTo(0.55f)
+                                    wallImpactSquash.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                                }
+                                scope.launch {
+                                    dockRecoilX.snapTo(3.2f * recordDensity.density)
+                                    dockRecoilX.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 480f))
+                                }
+                            } else if (rawOffset > minOffset + edgeReleaseThreshPx && rawOffset < maxOffset - edgeReleaseThreshPx) {
+                                lastEdgeHitSide = 0
+                            }
+
                             val hoveredTab = ((lastX - trackPaddingPx) / tabWidthPx)
                                 .toInt()
                                 .coerceIn(0, tabs.lastIndex)
                             if (hoveredTab != lastHapticTabIndex) {
                                 lastHapticTabIndex = hoveredTab
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                LiquidGlassHaptics.performDockTabTick(context, hostView)
                             }
                         }
                     }
@@ -418,8 +455,8 @@ fun FloatingBottomNavBar(
                                     jellyPhysics.setFlingPosition(scope, pos, vel)
 
                                     if (step.bouncedWall != 0) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         val impactNorm = (step.impactSpeed / (1800f * recordDensity.density)).coerceIn(0.28f, 1f)
+                                        LiquidGlassHaptics.performDockWallImpact(context, hostView, impactNorm)
                                         wallRippleWall = step.bouncedWall
                                         wallRippleStartMs = android.os.SystemClock.uptimeMillis()
                                         scope.launch {
@@ -435,7 +472,7 @@ fun FloatingBottomNavBar(
                                     val hoveredTab = (pos / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)
                                     if (hoveredTab != lastHapticTabIndex) {
                                         lastHapticTabIndex = hoveredTab
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        LiquidGlassHaptics.performDockTabTick(context, hostView)
                                     }
 
                                     if (abs(vel) < LiquidGlassFlingMath.FLING_STOP_VELOCITY_PX_PER_SEC || elapsedTotal >= 2.6f) {
@@ -449,7 +486,7 @@ fun FloatingBottomNavBar(
                             flingSettlingTargetTab = stoppedTab
                             flingSettlingUntilMs = android.os.SystemClock.uptimeMillis() + 450L
                             jellyPhysics.animateToTab(scope, stoppedTab * tabWidthPx)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            LiquidGlassHaptics.performDockTabTick(context, hostView)
                             onTabSelected(stoppedTab)
                             delay(180L)
                             isFlinging = false
@@ -471,7 +508,7 @@ fun FloatingBottomNavBar(
                     if (finalTab != safeSelectedIndex) {
                         val token = ++tapTravelToken
                         isTapTraveling = true
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        LiquidGlassHaptics.performDockTabTick(context, hostView)
                         onTabSelected(finalTab)
                         jellyPhysics.animateToTab(scope, targetOffset)
                         scope.launch {

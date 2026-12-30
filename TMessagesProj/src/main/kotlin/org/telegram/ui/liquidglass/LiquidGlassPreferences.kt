@@ -23,6 +23,7 @@ object LiquidGlassPreferences {
     private const val KEY_WATER_INTENSITY = "water_intensity"
     private const val KEY_SPECULAR_RIM_STRENGTH = "specular_rim_strength"
     private const val KEY_DOCK_PHYSICS_BOUNCE = "dock_physics_bounce"
+    private const val KEY_DOCK_HAPTICS_ENABLED = "dock_haptics_enabled"
     private const val KEY_GYRO_SPECULAR_ENABLED = "gyro_specular_enabled"
     private const val KEY_METABALL_ANIMATIONS_ENABLED = "metaball_animations_enabled"
     private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
@@ -36,6 +37,7 @@ object LiquidGlassPreferences {
     const val DEFAULT_WATER_INTENSITY = 1.0f
     const val DEFAULT_SPECULAR_RIM_STRENGTH = 1.0f
     const val DEFAULT_DOCK_PHYSICS_BOUNCE = true
+    const val DEFAULT_DOCK_HAPTICS_ENABLED = true
     const val DEFAULT_GYRO_SPECULAR_ENABLED = true
     const val DEFAULT_METABALL_ANIMATIONS_ENABLED = true
     const val DEFAULT_DYNAMIC_ISLAND_ENABLED = true
@@ -55,6 +57,7 @@ object LiquidGlassPreferences {
     private var waterIntensityState: Float = DEFAULT_WATER_INTENSITY
     private var specularRimStrengthState: Float = DEFAULT_SPECULAR_RIM_STRENGTH
     private var dockPhysicsBounceState: Boolean = DEFAULT_DOCK_PHYSICS_BOUNCE
+    private var dockHapticsEnabledState: Boolean = DEFAULT_DOCK_HAPTICS_ENABLED
     private var gyroSpecularEnabledState: Boolean = DEFAULT_GYRO_SPECULAR_ENABLED
     private var metaballAnimationsEnabledState: Boolean = DEFAULT_METABALL_ANIMATIONS_ENABLED
     private var dynamicIslandEnabledState: Boolean = DEFAULT_DYNAMIC_ISLAND_ENABLED
@@ -129,6 +132,15 @@ object LiquidGlassPreferences {
         }
 
     @JvmStatic
+    var dockHapticsEnabled: Boolean
+        get() = dockHapticsEnabledState
+        set(value) {
+            if (dockHapticsEnabledState == value) return
+            dockHapticsEnabledState = value
+            persistAndNotify { putBoolean(KEY_DOCK_HAPTICS_ENABLED, value) }
+        }
+
+    @JvmStatic
     var gyroSpecularEnabled: Boolean
         get() = gyroSpecularEnabledState
         set(value) {
@@ -192,6 +204,7 @@ object LiquidGlassPreferences {
         waterIntensityState = sp.getFloat(KEY_WATER_INTENSITY, DEFAULT_WATER_INTENSITY).coerceIn(0f, 1.5f)
         specularRimStrengthState = sp.getFloat(KEY_SPECULAR_RIM_STRENGTH, DEFAULT_SPECULAR_RIM_STRENGTH).coerceIn(0.2f, 1.5f)
         dockPhysicsBounceState = sp.getBoolean(KEY_DOCK_PHYSICS_BOUNCE, DEFAULT_DOCK_PHYSICS_BOUNCE)
+        dockHapticsEnabledState = sp.getBoolean(KEY_DOCK_HAPTICS_ENABLED, DEFAULT_DOCK_HAPTICS_ENABLED)
         gyroSpecularEnabledState = sp.getBoolean(KEY_GYRO_SPECULAR_ENABLED, DEFAULT_GYRO_SPECULAR_ENABLED)
         metaballAnimationsEnabledState = sp.getBoolean(KEY_METABALL_ANIMATIONS_ENABLED, DEFAULT_METABALL_ANIMATIONS_ENABLED)
         dynamicIslandEnabledState = sp.getBoolean(KEY_DYNAMIC_ISLAND_ENABLED, DEFAULT_DYNAMIC_ISLAND_ENABLED)
@@ -210,6 +223,7 @@ object LiquidGlassPreferences {
         waterIntensityState = DEFAULT_WATER_INTENSITY
         specularRimStrengthState = DEFAULT_SPECULAR_RIM_STRENGTH
         dockPhysicsBounceState = DEFAULT_DOCK_PHYSICS_BOUNCE
+        dockHapticsEnabledState = DEFAULT_DOCK_HAPTICS_ENABLED
         gyroSpecularEnabledState = DEFAULT_GYRO_SPECULAR_ENABLED
         metaballAnimationsEnabledState = DEFAULT_METABALL_ANIMATIONS_ENABLED
         dynamicIslandEnabledState = DEFAULT_DYNAMIC_ISLAND_ENABLED
@@ -223,6 +237,7 @@ object LiquidGlassPreferences {
             putFloat(KEY_WATER_INTENSITY, waterIntensityState)
             putFloat(KEY_SPECULAR_RIM_STRENGTH, specularRimStrengthState)
             putBoolean(KEY_DOCK_PHYSICS_BOUNCE, dockPhysicsBounceState)
+            putBoolean(KEY_DOCK_HAPTICS_ENABLED, dockHapticsEnabledState)
             putBoolean(KEY_GYRO_SPECULAR_ENABLED, gyroSpecularEnabledState)
             putBoolean(KEY_METABALL_ANIMATIONS_ENABLED, metaballAnimationsEnabledState)
             putBoolean(KEY_DYNAMIC_ISLAND_ENABLED, dynamicIslandEnabledState)
