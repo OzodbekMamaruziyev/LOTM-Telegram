@@ -828,16 +828,68 @@ class LiquidGlassShaderContractTest {
             val dMid = LiquidGlassHaptics.computeWallImpactDurationMs(0.5f)
             val d1 = LiquidGlassHaptics.computeWallImpactDurationMs(1f)
             val dClamp = LiquidGlassHaptics.computeWallImpactDurationMs(2f)
-            assertTrue("Duration must be in 14..30 and monotonic: $d0, $dMid, $d1", d0 == 14L && dMid in 15L..29L && d1 == 30L && dClamp == 30L)
+            assertTrue("Duration must be in 30..56 and monotonic: $d0, $dMid, $d1", d0 == 30L && dMid in 31L..55L && d1 == 56L && dClamp == 56L)
 
             val a0 = LiquidGlassHaptics.computeWallImpactAmplitude(0f)
             val aMid = LiquidGlassHaptics.computeWallImpactAmplitude(0.5f)
             val a1 = LiquidGlassHaptics.computeWallImpactAmplitude(1f)
             val aClamp = LiquidGlassHaptics.computeWallImpactAmplitude(-1f)
-            assertTrue("Amplitude must be in 115..245 and monotonic: $a0, $aMid, $a1", a0 == 115 && aMid in 116..244 && a1 == 245 && aClamp == 115)
+            assertTrue("Amplitude must be in 185..255 and monotonic: $a0, $aMid, $a1", a0 == 185 && aMid in 186..254 && a1 == 255 && aClamp == 185)
         } finally {
             LiquidGlassPreferences.resetToDefaults()
         }
+    }
+
+    @Test
+    fun lotmAppUpdaterParsesGithubReleasesAndComparesVersions() {
+        val sampleJson = """
+            [
+              {
+                "tag_name": "v13.4.6-lotm-v99",
+                "draft": true,
+                "body": "versionCode: 74999\nlotm-build: 99",
+                "assets": [
+                  { "name": "LOTM-v13.4.6-arm64-lotm-v99.apk", "browser_download_url": "https://example.com/draft.apk", "size": 50000000 }
+                ]
+              },
+              {
+                "tag_name": "v13.4.6-lotm-v16",
+                "draft": false,
+                "body": "No APK attached",
+                "assets": []
+              },
+              {
+                "tag_name": "v13.4.6-lotm-v15",
+                "draft": false,
+                "body": "versionCode: 74239\nlotm-build: 15\n\nNew Liquid Glass update!",
+                "assets": [
+                  { "name": "LOTM-v13.4.6-armeabi-lotm-v15.apk", "browser_download_url": "https://example.com/arm32.apk", "size": 44000000 },
+                  { "name": "LOTM-v13.4.6-arm64-lotm-v15.apk", "browser_download_url": "https://example.com/arm64.apk", "size": 48650000 }
+                ]
+              },
+              {
+                "tag_name": "v13.4.6-lotm-v14",
+                "draft": false,
+                "body": "versionCode: 74229\nlotm-build: 14",
+                "assets": [
+                  { "name": "LOTM-v13.4.6-arm64-lotm-v14.apk", "browser_download_url": "https://example.com/v14.apk", "size": 48500000 }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val rel = LotmAppUpdater.parseReleasesJson(sampleJson, preferArm64 = true)
+        org.junit.Assert.assertNotNull("Expected valid parsed release", rel)
+        assertEquals("v13.4.6-lotm-v15", rel!!.tagName)
+        assertEquals("13.4.6", rel.versionName)
+        assertEquals(74239L, rel.versionCode)
+        assertEquals(15, rel.lotmBuild)
+        assertEquals("https://example.com/arm64.apk", rel.apkUrl)
+        assertEquals(48650000L, rel.apkSizeBytes)
+
+        assertTrue(LotmAppUpdater.isNewerRelease(74229L, 14, rel))
+        assertFalse(LotmAppUpdater.isNewerRelease(74239L, 15, rel))
+        assertFalse(LotmAppUpdater.isNewerRelease(74259L, 16, rel))
     }
 
     @Test

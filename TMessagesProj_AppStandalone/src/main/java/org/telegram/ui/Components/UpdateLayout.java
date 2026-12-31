@@ -42,7 +42,17 @@ public class UpdateLayout extends IUpdateLayout {
     }
 
     public void updateFileProgress(Object[] args) {
-        if (updateTextView == null || args == null) return;
+        if (updateTextView == null) return;
+        if (org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.isCustomUpdate()
+                && org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.getUpdate() != null) {
+            if (org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate()) {
+                float loadProgress = org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.getDownloadingUpdateProgress();
+                updateLayoutIcon.setProgress(loadProgress, true);
+                updateTextView.setText(LocaleController.formatString(R.string.AppUpdateDownloading, (int) (loadProgress * 100)));
+            }
+            return;
+        }
+        if (args == null) return;
         if (SharedConfig.isAppUpdateAvailable()) {
             String location = (String) args[0];
             String fileName = FileLoader.getAttachFileName(SharedConfig.pendingAppUpdate.document);
@@ -66,6 +76,21 @@ public class UpdateLayout extends IUpdateLayout {
         updateLayout.setBackground(Theme.getSelectorDrawable(0x40ffffff, false));
         sideMenuContainer.addView(updateLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.LEFT | Gravity.BOTTOM));
         updateLayout.setOnClickListener(v -> {
+            if (org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.isCustomUpdate()) {
+                org.telegram.messenger.BetaUpdate custom = org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.getUpdate();
+                if (custom == null) {
+                    return;
+                }
+                if (org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate()) {
+                    org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.cancelDownloadingUpdate();
+                    updateAppUpdateViews(currentAccount, true);
+                } else if (org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.getDownloadedUpdateFile() != null) {
+                    org.telegram.ui.liquidglass.LotmAppUpdater.installDownloadedApk(activity);
+                } else {
+                    org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.showCustomUpdateAppPopup(activity, custom, currentAccount);
+                }
+                return;
+            }
             if (!SharedConfig.isAppUpdateAvailable()) {
                 return;
             }
@@ -122,6 +147,40 @@ public class UpdateLayout extends IUpdateLayout {
 
     public void updateAppUpdateViews(int currentAccount, boolean animated) {
         if (sideMenuContainer == null) {
+            return;
+        }
+        final boolean hasCustom = org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.isCustomUpdate()
+                && org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.getUpdate() != null;
+        if (hasCustom) {
+            createUpdateUI(currentAccount);
+            final boolean isDl = org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.isDownloadingUpdate();
+            final File readyFile = org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.getDownloadedUpdateFile();
+            boolean showSize = false;
+            if (readyFile != null) {
+                updateLayoutIcon.setIcon(MediaActionDrawable.ICON_UPDATE, true, animated);
+                setUpdateText("Hozir o‘rnatish", animated);
+            } else if (isDl) {
+                updateLayoutIcon.setIcon(MediaActionDrawable.ICON_CANCEL, true, animated);
+                float p = org.telegram.messenger.ApplicationLoader.applicationLoaderInstance.getDownloadingUpdateProgress();
+                updateLayoutIcon.setProgress(p, true);
+                setUpdateText(LocaleController.formatString(R.string.AppUpdateDownloading, (int) (p * 100)), animated);
+            } else {
+                updateLayoutIcon.setIcon(MediaActionDrawable.ICON_DOWNLOAD, true, animated);
+                setUpdateText("LOTM ni yangilash", animated);
+                showSize = true;
+            }
+            org.telegram.ui.liquidglass.LotmReleaseInfo rel = org.telegram.ui.liquidglass.LotmAppUpdater.getPendingRelease();
+            updateSizeTextView.setText(showSize && rel != null && rel.getApkSizeBytes() > 0L ? AndroidUtilities.formatFileSize(rel.getApkSizeBytes()) : null, animated);
+            if (updateLayout.getTag() != null) {
+                return;
+            }
+            updateLayout.setVisibility(View.VISIBLE);
+            updateLayout.setTag(1);
+            if (animated) {
+                updateLayout.animate().translationY(0).setInterpolator(CubicBezierInterpolator.EASE_OUT).setListener(null).setDuration(180).start();
+            } else {
+                updateLayout.setTranslationY(0);
+            }
             return;
         }
         if (SharedConfig.isAppUpdateAvailable()) {

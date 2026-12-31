@@ -320,7 +320,31 @@ fun FloatingBottomNavBar(
                         .toInt()
                         .coerceIn(0, tabs.lastIndex)
                     lastHapticTabIndex = initialTab
-                    var lastEdgeHitSide = 0
+                    var lastEdgeHitSide = when (initialTab) {
+                        0 -> -1
+                        tabs.lastIndex -> 1
+                        else -> 0
+                    }
+                    var overdragHitSide = 0
+                    var lastWallHapticMs = 0L
+
+                    fun triggerWallImpact(wall: Int, impactNorm: Float) {
+                        val now = android.os.SystemClock.uptimeMillis()
+                        if (now - lastWallHapticMs >= 75L) {
+                            lastWallHapticMs = now
+                            LiquidGlassHaptics.performDockWallImpact(context, hostView, impactNorm)
+                        }
+                        wallRippleWall = wall
+                        wallRippleStartMs = now
+                        scope.launch {
+                            wallImpactSquash.snapTo(impactNorm.coerceIn(0.45f, 1f))
+                            wallImpactSquash.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                        }
+                        scope.launch {
+                            dockRecoilX.snapTo(wall * 4.5f * recordDensity.density * impactNorm.coerceIn(0.45f, 1f))
+                            dockRecoilX.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 480f))
+                        }
+                    }
 
                     val pointerId = down.id
                     var totalDx = 0f
@@ -372,36 +396,28 @@ fun FloatingBottomNavBar(
                             val rawOffset = (lastX - trackPaddingPx) - tabWidthPx * 0.5f
                             jellyPhysics.dragTo(scope, rawOffset, minOffset, maxOffset, tabWidthPx)
 
-                            val edgeHitThreshPx = 4f * recordDensity.density
-                            val edgeReleaseThreshPx = 1f * recordDensity.density
-                            if (rawOffset < minOffset - edgeHitThreshPx && lastEdgeHitSide != -1) {
+                            val touchWallMarginPx = 2f * recordDensity.density
+                            val overdragThreshPx = 6f * recordDensity.density
+                            val releaseInteriorPx = (tabWidthPx * 0.22f).coerceAtLeast(10f * recordDensity.density)
+                            if ((rawOffset <= minOffset + touchWallMarginPx && lastEdgeHitSide != -1)
+                                || (rawOffset < minOffset - overdragThreshPx && overdragHitSide != -1)
+                            ) {
                                 lastEdgeHitSide = -1
-                                LiquidGlassHaptics.performDockWallImpact(context, hostView, 0.72f)
-                                wallRippleWall = -1
-                                wallRippleStartMs = android.os.SystemClock.uptimeMillis()
-                                scope.launch {
-                                    wallImpactSquash.snapTo(0.55f)
-                                    wallImpactSquash.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
-                                }
-                                scope.launch {
-                                    dockRecoilX.snapTo(-3.2f * recordDensity.density)
-                                    dockRecoilX.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 480f))
-                                }
-                            } else if (rawOffset > maxOffset + edgeHitThreshPx && lastEdgeHitSide != 1) {
+                                if (rawOffset < minOffset - overdragThreshPx) overdragHitSide = -1
+                                triggerWallImpact(-1, 0.85f)
+                            } else if ((rawOffset >= maxOffset - touchWallMarginPx && lastEdgeHitSide != 1)
+                                || (rawOffset > maxOffset + overdragThreshPx && overdragHitSide != 1)
+                            ) {
                                 lastEdgeHitSide = 1
-                                LiquidGlassHaptics.performDockWallImpact(context, hostView, 0.72f)
-                                wallRippleWall = 1
-                                wallRippleStartMs = android.os.SystemClock.uptimeMillis()
-                                scope.launch {
-                                    wallImpactSquash.snapTo(0.55f)
-                                    wallImpactSquash.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
+                                if (rawOffset > maxOffset + overdragThreshPx) overdragHitSide = 1
+                                triggerWallImpact(1, 0.85f)
+                            } else {
+                                if (rawOffset > minOffset + releaseInteriorPx && rawOffset < maxOffset - releaseInteriorPx) {
+                                    lastEdgeHitSide = 0
                                 }
-                                scope.launch {
-                                    dockRecoilX.snapTo(3.2f * recordDensity.density)
-                                    dockRecoilX.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 480f))
+                                if (rawOffset >= minOffset && rawOffset <= maxOffset) {
+                                    overdragHitSide = 0
                                 }
-                            } else if (rawOffset > minOffset + edgeReleaseThreshPx && rawOffset < maxOffset - edgeReleaseThreshPx) {
-                                lastEdgeHitSide = 0
                             }
 
                             val hoveredTab = ((lastX - trackPaddingPx) / tabWidthPx)
@@ -455,18 +471,8 @@ fun FloatingBottomNavBar(
                                     jellyPhysics.setFlingPosition(scope, pos, vel)
 
                                     if (step.bouncedWall != 0) {
-                                        val impactNorm = (step.impactSpeed / (1800f * recordDensity.density)).coerceIn(0.28f, 1f)
-                                        LiquidGlassHaptics.performDockWallImpact(context, hostView, impactNorm)
-                                        wallRippleWall = step.bouncedWall
-                                        wallRippleStartMs = android.os.SystemClock.uptimeMillis()
-                                        scope.launch {
-                                            wallImpactSquash.snapTo(impactNorm)
-                                            wallImpactSquash.animateTo(0f, spring(dampingRatio = 0.42f, stiffness = 520f))
-                                        }
-                                        scope.launch {
-                                            dockRecoilX.snapTo(step.bouncedWall * 4.5f * recordDensity.density * impactNorm)
-                                            dockRecoilX.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 480f))
-                                        }
+                                        val impactNorm = (step.impactSpeed / (950f * recordDensity.density)).coerceIn(0.55f, 1f)
+                                        triggerWallImpact(step.bouncedWall, impactNorm)
                                     }
 
                                     val hoveredTab = (pos / tabWidthPx).roundToInt().coerceIn(0, tabs.lastIndex)

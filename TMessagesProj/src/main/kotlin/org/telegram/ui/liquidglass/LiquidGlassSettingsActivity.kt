@@ -432,7 +432,7 @@ private fun LiquidGlassSettingsScreen(
                     onCheckedChange = { enabledNow ->
                         LiquidGlassPreferences.dockHapticsEnabled = enabledNow
                         if (enabledNow) {
-                            LiquidGlassHaptics.performDockWallImpact(context, hostView, 0.65f)
+                            LiquidGlassHaptics.performDockWallImpact(context, hostView, 0.85f)
                         }
                     }
                 )
@@ -506,6 +506,84 @@ private fun LiquidGlassSettingsScreen(
                     textSecondary = textSecondary,
                     onCheckedChange = { LiquidGlassPreferences.lotmGrayFogEnabled = it }
                 )
+            }
+        }
+
+        // LOTM GitHub Releases Auto-Updater Card
+        val installedLabel = remember(context) { LotmAppUpdater.getInstalledVersionLabel(context) }
+        var updateStatus by remember { mutableStateOf("O‘rnatilgan: $installedLabel") }
+        var checkingUpdates by remember { mutableStateOf(false) }
+        LiquidGlassPanel(
+            isDark = isDark,
+            cornerRadius = 22.dp,
+            style = previewStyle,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                BasicText(
+                    text = "LOTM Yangilanishlari (GitHub)",
+                    style = TextStyle(color = textPrimary, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold)
+                )
+                BasicText(
+                    text = updateStatus,
+                    style = TextStyle(color = textSecondary, fontSize = 12.sp)
+                )
+                val checkInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .liquidJellyTap(enabled = !checkingUpdates, interactionSource = checkInteraction, isWide = true)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xFF3B82F6).copy(alpha = if (isDark) 0.34f else 0.18f),
+                                    Color(0xFF38BDF8).copy(alpha = if (isDark) 0.28f else 0.16f)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = Color.White.copy(alpha = if (isDark) 0.32f else 0.80f),
+                            shape = RoundedCornerShape(22.dp)
+                        )
+                        .clickable(
+                            enabled = !checkingUpdates,
+                            interactionSource = checkInteraction,
+                            indication = null
+                        ) {
+                            checkingUpdates = true
+                            updateStatus = "GitHub Releases tekshirilmoqda..."
+                            LotmAppUpdater.checkForUpdates(true, Runnable {
+                                checkingUpdates = false
+                                val pending = LotmAppUpdater.getPendingUpdate()
+                                if (pending != null) {
+                                    val rel = LotmAppUpdater.getPendingRelease()
+                                    updateStatus = "Yangi versiya topildi: v${pending.version}" +
+                                        (if (rel != null && rel.lotmBuild > 0) " (v${rel.lotmBuild})" else "")
+                                    LotmAppUpdater.showUpdateDialog(context, pending)
+                                } else {
+                                    updateStatus = "Eng oxirgi versiya o‘rnatilgan ✓ ($installedLabel)"
+                                }
+                            })
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    BasicText(
+                        text = if (checkingUpdates) "Tekshirilmoqda..." else "Yangilanishni tekshirish",
+                        style = TextStyle(
+                            color = if (isDark) Color.White else Color(0xFF14355C),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
             }
         }
 

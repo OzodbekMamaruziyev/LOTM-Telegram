@@ -283,4 +283,51 @@ public class ApplicationLoaderImpl extends ApplicationLoader {
         }
         return null;
     }
+
+    @Override
+    public boolean isCustomUpdate() {
+        return true;
+    }
+
+    @Override
+    public void checkUpdate(boolean force, Runnable whenDone) {
+        org.telegram.ui.liquidglass.LotmAppUpdater.checkForUpdates(force, whenDone);
+    }
+
+    @Override
+    public BetaUpdate getUpdate() {
+        return org.telegram.ui.liquidglass.LotmAppUpdater.getPendingUpdate();
+    }
+
+    @Override
+    public void downloadUpdate() {
+        Context ctx = LaunchActivity.instance != null ? LaunchActivity.instance : applicationContext;
+        org.telegram.ui.liquidglass.LotmAppUpdater.downloadUpdate(ctx, true);
+    }
+
+    @Override
+    public void cancelDownloadingUpdate() {
+        org.telegram.ui.liquidglass.LotmAppUpdater.cancelDownload();
+    }
+
+    @Override
+    public boolean isDownloadingUpdate() {
+        return org.telegram.ui.liquidglass.LotmAppUpdater.isDownloading();
+    }
+
+    @Override
+    public float getDownloadingUpdateProgress() {
+        return org.telegram.ui.liquidglass.LotmAppUpdater.getDownloadProgress();
+    }
+
+    @Override
+    public File getDownloadedUpdateFile() {
+        return org.telegram.ui.liquidglass.LotmAppUpdater.getDownloadedApkFile();
+    }
+
+    @Override
+    public boolean showCustomUpdateAppPopup(Context context, BetaUpdate update, int account) {
+        org.telegram.ui.liquidglass.LotmAppUpdater.showUpdateDialog(context, update);
+        return true;
+    }
 }

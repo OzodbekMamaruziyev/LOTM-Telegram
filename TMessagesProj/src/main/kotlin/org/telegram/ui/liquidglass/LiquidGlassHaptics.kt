@@ -1,7 +1,9 @@
 package org.telegram.ui.liquidglass
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -11,37 +13,62 @@ import android.view.View
 /**
  * Tactile vibration / haptic feedback controller for LOTM's Floating Liquid Glass Bottom Dock.
  *
- * Pure calculation methods have zero Android framework dependencies so they can be verified directly
- * by JVM unit tests. All hardware vibrator calls are wrapped in `runCatching` and gated by
- * [LiquidGlassPreferences.dockHapticsEnabled].
+ * Uses [VibrationAttributes.USAGE_TOUCH] on Android 13+ (API 33+) and [AudioAttributes] on
+ * Android 8–12 (API 26–32) so OEM haptic suppressors (Samsung, Xiaomi, Pixel) do not swallow
+ * wall-impact vibrations. Pure calculation methods have zero Android framework dependencies so
+ * they can be verified directly by JVM unit tests.
  */
 object LiquidGlassHaptics {
 
     @JvmStatic
     fun computeWallImpactDurationMs(impactNorm: Float): Long =
-        (14f + 16f * impactNorm.coerceIn(0f, 1f)).toLong().coerceIn(14L, 30L)
+        (30f + 26f * impactNorm.coerceIn(0f, 1f)).toLong().coerceIn(30L, 56L)
 
     @JvmStatic
     fun computeWallImpactAmplitude(impactNorm: Float): Int =
-        (115f + 130f * impactNorm.coerceIn(0f, 1f)).toInt().coerceIn(115, 245)
+        (185f + 70f * impactNorm.coerceIn(0f, 1f)).toInt().coerceIn(185, 255)
 
     @JvmStatic
-    fun computeTabTickDurationMs(): Long = 10L
+    fun computeTabTickDurationMs(): Long = 16L
 
     @JvmStatic
-    fun computeTabTickAmplitude(): Int = 95
+    fun computeTabTickAmplitude(): Int = 165
 
     private fun resolveVibrator(context: Context?): Vibrator? {
-        if (context == null) return null
+        val appCtx = context?.applicationContext ?: context
+        if (appCtx != null) {
+            val sysVib = runCatching {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    appCtx.getSystemService(VibratorManager::class.java)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    appCtx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vibrator != null && vibrator.hasVibrator()) vibrator else null
+            }.getOrNull()
+            if (sysVib != null) return sysVib
+        }
         return runCatching {
-            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            if (vibrator != null && vibrator.hasVibrator()) vibrator else null
+            val fallback = org.telegram.messenger.AndroidUtilities.getVibrator()
+            if (fallback != null && fallback.hasVibrator()) fallback else null
         }.getOrNull()
+    }
+
+    private fun vibrateTouch(vibrator: Vibrator, effect: VibrationEffect) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_TOUCH)
+                .build()
+            vibrator.vibrate(effect, attrs)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            val attrs = AudioAttributes.Builder()
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .build()
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(effect, attrs)
+        }
     }
 
     @JvmStatic
@@ -53,8 +80,18 @@ object LiquidGlassHaptics {
         val fired = runCatching {
             val vibrator = resolveVibrator(context) ?: return@runCatching false
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val safeAmp = if (vibrator.hasAmplitudeControl()) amp else VibrationEffect.DEFAULT_AMPLITUDE
-                vibrator.vibrate(VibrationEffect.createOneShot(dur, safeAmp))
+                val effect = if (vibrator.hasAmplitudeControl()) {
+                    val secondDur = (dur * 0.55f).toLong().coerceAtLeast(14L)
+                    val secondAmp = (amp * 0.65f).toInt().coerceIn(95, 220)
+                    VibrationEffect.createWaveform(
+                        longArrayOf(0L, dur, 14L, secondDur),
+                        intArrayOf(0, amp, 0, secondAmp),
+                        -1
+                    )
+                } else {
+                    VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE)
+                }
+                vibrateTouch(vibrator, effect)
             } else {
                 @Suppress("DEPRECATION")
                 vibrator.vibrate(dur)
@@ -63,7 +100,10 @@ object LiquidGlassHaptics {
         }.getOrDefault(false)
         if (!fired) {
             runCatching {
-                view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                view?.performHapticFeedback(
+                    HapticFeedbackConstants.LONG_PRESS,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                )
             }
         }
     }
@@ -73,11 +113,9 @@ object LiquidGlassHaptics {
         if (!LiquidGlassPreferences.dockHapticsEnabled) return
         val fired = runCatching {
             val vibrator = resolveVibrator(context) ?: return@runCatching false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val safeAmp = if (vibrator.hasAmplitudeControl()) computeTabTickAmplitude() else VibrationEffect.DEFAULT_AMPLITUDE
-                vibrator.vibrate(VibrationEffect.createOneShot(computeTabTickDurationMs(), safeAmp))
+                vibrateTouch(vibrator, VibrationEffect.createOneShot(computeTabTickDurationMs(), safeAmp))
             } else {
                 @Suppress("DEPRECATION")
                 vibrator.vibrate(computeTabTickDurationMs())
@@ -86,7 +124,10 @@ object LiquidGlassHaptics {
         }.getOrDefault(false)
         if (!fired) {
             runCatching {
-                view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                view?.performHapticFeedback(
+                    HapticFeedbackConstants.CLOCK_TICK,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                )
             }
         }
     }
@@ -96,20 +137,21 @@ object LiquidGlassHaptics {
         if (!LiquidGlassPreferences.dockHapticsEnabled) return
         val fired = runCatching {
             val vibrator = resolveVibrator(context) ?: return@runCatching false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val safeAmp = if (vibrator.hasAmplitudeControl()) 190 else VibrationEffect.DEFAULT_AMPLITUDE
-                vibrator.vibrate(VibrationEffect.createOneShot(22L, safeAmp))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val safeAmp = if (vibrator.hasAmplitudeControl()) 225 else VibrationEffect.DEFAULT_AMPLITUDE
+                vibrateTouch(vibrator, VibrationEffect.createOneShot(32L, safeAmp))
             } else {
                 @Suppress("DEPRECATION")
-                vibrator.vibrate(22L)
+                vibrator.vibrate(32L)
             }
             true
         }.getOrDefault(false)
         if (!fired) {
             runCatching {
-                view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                view?.performHapticFeedback(
+                    HapticFeedbackConstants.LONG_PRESS,
+                    HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                )
             }
         }
     }
