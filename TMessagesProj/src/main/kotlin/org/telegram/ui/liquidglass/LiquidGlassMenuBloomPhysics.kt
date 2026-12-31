@@ -76,6 +76,12 @@ object LiquidGlassMenuBloomPhysics {
     private const val BZ_X2 = 0.675f
     private const val BZ_Y2 = 0.19f
 
+    private fun effectiveDamping(baseDamping: Float, jellyStrength: Float): Float {
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.01f) return baseDamping * 2.2f
+        return baseDamping / (0.65f + 0.35f * j)
+    }
+
     /**
      * Exact analytical step response (0 -> 1) of an underdamped harmonic oscillator.
      */
@@ -134,7 +140,8 @@ object LiquidGlassMenuBloomPhysics {
     @JvmOverloads
     fun computeOpenFrame(
         elapsedMs: Float,
-        reducedMotion: Boolean = false
+        reducedMotion: Boolean = false,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
     ): MenuBloomFrame {
         if (reducedMotion) {
             if (elapsedMs >= REDUCED_MOTION_DURATION_MS) return MenuBloomFrame(1f, 1f, 1f, 0f)
@@ -163,21 +170,28 @@ object LiquidGlassMenuBloomPhysics {
         }
 
         // Phase 2 (120–450ms): underdamped spring bloom + anti-phase squish-and-stretch wobble
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val phase2Duration = (OPEN_TOTAL_MS - PHASE_RIPPLE_MS).toFloat()
         val localMs = (elapsedMs - PHASE_RIPPLE_MS).coerceAtLeast(0f)
         val normT = (localMs / phase2Duration).coerceIn(0f, 1f)
-        val springU = evaluateUnderdampedSpring(localMs / 1000f)
+        val springU = evaluateUnderdampedSpring(
+            localMs / 1000f,
+            SPRING_STIFFNESS,
+            effectiveDamping(SPRING_DAMPING, j),
+            SPRING_MASS
+        )
 
-        val baseX = (0.34f + 0.66f * springU.coerceIn(0f, 1.04f)).coerceIn(0.34f, 1.04f)
-        val baseY = (0.50f + 0.50f * springU.coerceIn(0f, 1.08f)).coerceIn(0.50f, 1.08f)
+        val baseX = (0.34f + 0.66f * springU.coerceIn(0f, 1.04f + extra)).coerceIn(0.34f, 1.04f + extra)
+        val baseY = (0.50f + 0.50f * springU.coerceIn(0f, 1.08f + extra)).coerceIn(0.50f, 1.08f + extra)
         val settleMix = normT.pow(4f)
         val settledBaseX = baseX + (1f - baseX) * settleMix
         val settledBaseY = baseY + (1f - baseY) * settleMix
 
         val taper = 1f - normT * normT * normT
         val phase = sin(normT * 2f * PI.toFloat()) * exp(-2.4f * normT) * taper
-        val scaleX = (settledBaseX - 0.052f * phase).coerceIn(0.34f, 1.055f)
-        val scaleY = (settledBaseY + 0.062f * phase).coerceIn(0.50f, 1.075f)
+        val scaleX = (settledBaseX - 0.052f * j * phase).coerceIn(0.34f, 1.055f + extra)
+        val scaleY = (settledBaseY + 0.062f * j * phase).coerceIn(0.50f, 1.075f + extra)
         val dropletMorph = (0.72f * (1f - (normT / 0.55f).coerceIn(0f, 1f))).coerceIn(0f, 0.72f)
 
         return MenuBloomFrame(
@@ -299,7 +313,8 @@ object LiquidGlassMenuBloomPhysics {
     @JvmOverloads
     fun computeDialogEnterFrame(
         elapsedMs: Float,
-        reducedMotion: Boolean = false
+        reducedMotion: Boolean = false,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
     ): MenuBloomFrame {
         if (reducedMotion) {
             if (elapsedMs >= REDUCED_MOTION_DURATION_MS) return MenuBloomFrame(1f, 1f, 1f, 0f)
@@ -311,15 +326,22 @@ object LiquidGlassMenuBloomPhysics {
         if (elapsedMs <= 0f) return MenuBloomFrame(scaleX = 0.72f, scaleY = 0.78f, alpha = 0f, dropletMorph = 0f)
         if (elapsedMs >= DIALOG_ENTER_MS) return MenuBloomFrame(scaleX = 1f, scaleY = 1f, alpha = 1f, dropletMorph = 0f)
 
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val normT = (elapsedMs / DIALOG_ENTER_MS.toFloat()).coerceIn(0f, 1f)
-        val springU = evaluateUnderdampedSpring(elapsedMs / 1000f, SPRING_STIFFNESS, SPRING_DAMPING, SPRING_MASS)
+        val springU = evaluateUnderdampedSpring(
+            elapsedMs / 1000f,
+            SPRING_STIFFNESS,
+            effectiveDamping(SPRING_DAMPING, j),
+            SPRING_MASS
+        )
         val baseX = 0.72f + 0.28f * springU
         val baseY = 0.78f + 0.22f * springU
         val settleMix = normT.pow(4f)
         val taper = 1f - normT * normT * normT
         val phase = sin(normT * 2f * PI.toFloat()) * exp(-2.4f * normT) * taper
-        val scaleX = ((baseX + (1f - baseX) * settleMix) - 0.028f * phase).coerceIn(0.70f, 1.06f)
-        val scaleY = ((baseY + (1f - baseY) * settleMix) + 0.036f * phase).coerceIn(0.76f, 1.07f)
+        val scaleX = ((baseX + (1f - baseX) * settleMix) - 0.028f * j * phase).coerceIn(0.70f, 1.06f + extra)
+        val scaleY = ((baseY + (1f - baseY) * settleMix) + 0.036f * j * phase).coerceIn(0.76f, 1.07f + extra)
         val alpha = (elapsedMs / 110f).coerceIn(0f, 1f)
         return MenuBloomFrame(scaleX = scaleX, scaleY = scaleY, alpha = alpha, dropletMorph = 0f)
     }
@@ -359,7 +381,8 @@ object LiquidGlassMenuBloomPhysics {
     @JvmOverloads
     fun computeBulletinEnterFrame(
         elapsedMs: Float,
-        reducedMotion: Boolean = false
+        reducedMotion: Boolean = false,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
     ): MenuBloomFrame {
         if (reducedMotion) {
             if (elapsedMs >= REDUCED_MOTION_DURATION_MS) return MenuBloomFrame(1f, 1f, 1f, 0f)
@@ -371,15 +394,22 @@ object LiquidGlassMenuBloomPhysics {
         if (elapsedMs <= 0f) return MenuBloomFrame(scaleX = 0.84f, scaleY = 0.72f, alpha = 0f, dropletMorph = 0f)
         if (elapsedMs >= BULLETIN_ENTER_MS) return MenuBloomFrame(scaleX = 1f, scaleY = 1f, alpha = 1f, dropletMorph = 0f)
 
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val normT = (elapsedMs / BULLETIN_ENTER_MS.toFloat()).coerceIn(0f, 1f)
-        val springU = evaluateUnderdampedSpring(elapsedMs / 1000f, 340f, 19f, 1.0f)
+        val springU = evaluateUnderdampedSpring(
+            elapsedMs / 1000f,
+            340f,
+            effectiveDamping(19f, j),
+            1.0f
+        )
         val baseX = 0.84f + 0.16f * springU
         val baseY = 0.72f + 0.28f * springU
         val settleMix = normT.pow(4f)
         val taper = 1f - normT * normT * normT
         val phase = sin(normT * 2f * PI.toFloat()) * exp(-2.5f * normT) * taper
-        val scaleX = ((baseX + (1f - baseX) * settleMix) - 0.036f * phase).coerceIn(0.82f, 1.06f)
-        val scaleY = ((baseY + (1f - baseY) * settleMix) + 0.040f * phase).coerceIn(0.70f, 1.07f)
+        val scaleX = ((baseX + (1f - baseX) * settleMix) - 0.036f * j * phase).coerceIn(0.82f, 1.06f + extra)
+        val scaleY = ((baseY + (1f - baseY) * settleMix) + 0.040f * j * phase).coerceIn(0.70f, 1.07f + extra)
         val alpha = (elapsedMs / 95f).coerceIn(0f, 1f)
         return MenuBloomFrame(scaleX = scaleX, scaleY = scaleY, alpha = alpha, dropletMorph = 0f)
     }
@@ -419,7 +449,8 @@ object LiquidGlassMenuBloomPhysics {
     fun computeHintEnterFrame(
         elapsedMs: Float,
         verticalAxis: Boolean,
-        reducedMotion: Boolean = false
+        reducedMotion: Boolean = false,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
     ): MenuBloomFrame {
         if (reducedMotion) {
             if (elapsedMs >= REDUCED_MOTION_DURATION_MS) return MenuBloomFrame(1f, 1f, 1f, 0f)
@@ -440,16 +471,23 @@ object LiquidGlassMenuBloomPhysics {
         }
         if (elapsedMs >= HINT_ENTER_MS) return MenuBloomFrame(scaleX = 1f, scaleY = 1f, alpha = 1f, dropletMorph = 0f)
 
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val normT = (elapsedMs / HINT_ENTER_MS.toFloat()).coerceIn(0f, 1f)
-        val springU = evaluateUnderdampedSpring(elapsedMs / 1000f, 360f, 19f, 1.0f)
+        val springU = evaluateUnderdampedSpring(
+            elapsedMs / 1000f,
+            360f,
+            effectiveDamping(19f, j),
+            1.0f
+        )
         val settleMix = normT.pow(4f)
         val taper = 1f - normT * normT * normT
         val phase = sin(normT * 2f * PI.toFloat()) * exp(-2.5f * normT) * taper
 
         val arrowBase = arrowStart + (1f - arrowStart) * springU
         val crossBase = crossStart + (1f - crossStart) * springU
-        val arrowScale = ((arrowBase + (1f - arrowBase) * settleMix) + 0.045f * phase).coerceIn(0.24f, 1.09f)
-        val crossScale = ((crossBase + (1f - crossBase) * settleMix) - 0.038f * phase).coerceIn(0.30f, 1.07f)
+        val arrowScale = ((arrowBase + (1f - arrowBase) * settleMix) + 0.045f * j * phase).coerceIn(0.24f, 1.09f + extra)
+        val crossScale = ((crossBase + (1f - crossBase) * settleMix) - 0.038f * j * phase).coerceIn(0.30f, 1.07f + extra)
         val alpha = (elapsedMs / 90f).coerceIn(0f, 1f)
         return MenuBloomFrame(
             scaleX = if (verticalAxis) crossScale else arrowScale,
@@ -503,23 +541,40 @@ object LiquidGlassMenuBloomPhysics {
      * Anisotropic jelly scale curves for `HintView2`'s `AnimatedFloat` (`showT` in `0..1`).
      */
     @JvmStatic
-    fun computeHint2ScaleX(showT: Float, opening: Boolean, verticalAxis: Boolean): Float =
-        computeHint2AxisScale(showT, opening, isArrowAxis = !verticalAxis)
+    @JvmOverloads
+    fun computeHint2ScaleX(
+        showT: Float,
+        opening: Boolean,
+        verticalAxis: Boolean,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
+    ): Float = computeHint2AxisScale(showT, opening, isArrowAxis = !verticalAxis, jellyStrength = jellyStrength)
 
     @JvmStatic
-    fun computeHint2ScaleY(showT: Float, opening: Boolean, verticalAxis: Boolean): Float =
-        computeHint2AxisScale(showT, opening, isArrowAxis = verticalAxis)
+    @JvmOverloads
+    fun computeHint2ScaleY(
+        showT: Float,
+        opening: Boolean,
+        verticalAxis: Boolean,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
+    ): Float = computeHint2AxisScale(showT, opening, isArrowAxis = verticalAxis, jellyStrength = jellyStrength)
 
-    private fun computeHint2AxisScale(showT: Float, opening: Boolean, isArrowAxis: Boolean): Float {
+    private fun computeHint2AxisScale(
+        showT: Float,
+        opening: Boolean,
+        isArrowAxis: Boolean,
+        jellyStrength: Float
+    ): Float {
         if (showT <= 0f) return 0.55f
         if (showT >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val p = showT.coerceIn(0f, 1f)
         return if (opening) {
             val base = 0.62f + 0.38f * (1f - (1f - p).pow(3f))
             if (isArrowAxis) {
-                (base + 0.11f * p * sin(p * PI.toFloat())).coerceIn(0.55f, 1.08f)
+                (base + 0.11f * j * p * sin(p * PI.toFloat())).coerceIn(0.55f, 1.08f + extra)
             } else {
-                (base - 0.048f * sin(p * 2f * PI.toFloat()) * (1f - p)).coerceIn(0.55f, 1.06f)
+                (base - 0.048f * j * sin(p * 2f * PI.toFloat()) * (1f - p)).coerceIn(0.55f, 1.06f + extra)
             }
         } else {
             val e = evaluateEaseInCubicBezier(1f - p)
@@ -535,7 +590,8 @@ object LiquidGlassMenuBloomPhysics {
     @JvmOverloads
     fun computeReactionsBloomFrame(
         elapsedMs: Float,
-        reducedMotion: Boolean = false
+        reducedMotion: Boolean = false,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
     ): MenuBloomFrame {
         if (reducedMotion) {
             if (elapsedMs >= REDUCED_MOTION_DURATION_MS) return MenuBloomFrame(1f, 1f, 1f, 0f)
@@ -547,15 +603,22 @@ object LiquidGlassMenuBloomPhysics {
         if (elapsedMs <= 0f) return MenuBloomFrame(scaleX = 0.68f, scaleY = 0.58f, alpha = 0f, dropletMorph = 0f)
         if (elapsedMs >= REACTIONS_ENTER_MS) return MenuBloomFrame(scaleX = 1f, scaleY = 1f, alpha = 1f, dropletMorph = 0f)
 
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val normT = (elapsedMs / REACTIONS_ENTER_MS.toFloat()).coerceIn(0f, 1f)
-        val springU = evaluateUnderdampedSpring(elapsedMs / 1000f, SPRING_STIFFNESS, SPRING_DAMPING, SPRING_MASS)
+        val springU = evaluateUnderdampedSpring(
+            elapsedMs / 1000f,
+            SPRING_STIFFNESS,
+            effectiveDamping(SPRING_DAMPING, j),
+            SPRING_MASS
+        )
         val baseX = 0.68f + 0.32f * springU
         val baseY = 0.58f + 0.42f * springU
         val settleMix = normT.pow(4f)
         val taper = 1f - normT * normT * normT
         val phase = sin(normT * 2f * PI.toFloat()) * exp(-2.4f * normT) * taper
-        val scaleX = ((baseX + (1f - baseX) * settleMix) - 0.040f * phase).coerceIn(0.66f, 1.07f)
-        val scaleY = ((baseY + (1f - baseY) * settleMix) + 0.052f * phase).coerceIn(0.56f, 1.09f)
+        val scaleX = ((baseX + (1f - baseX) * settleMix) - 0.040f * j * phase).coerceIn(0.66f, 1.07f + extra)
+        val scaleY = ((baseY + (1f - baseY) * settleMix) + 0.052f * j * phase).coerceIn(0.56f, 1.09f + extra)
         val alpha = (elapsedMs / 90f).coerceIn(0f, 1f)
         return MenuBloomFrame(scaleX = scaleX, scaleY = scaleY, alpha = alpha, dropletMorph = 0f)
     }
@@ -564,19 +627,31 @@ object LiquidGlassMenuBloomPhysics {
      * BottomSheet dismiss jelly compression anchored to bottom-center edge.
      */
     @JvmStatic
-    fun computeSheetDismissScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computeSheetDismissScaleX(
+        progress: Float,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
+    ): Float {
+        val j = jellyStrength.coerceIn(0f, 1.6f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
         if (p <= 0f) return 1f
         val e = evaluateEaseInCubicBezier(p)
-        return (1f - 0.048f * e).coerceIn(0.94f, 1f)
+        return (1f - 0.048f * j * e).coerceIn(0.90f, 1f)
     }
 
     @JvmStatic
-    fun computeSheetDismissScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computeSheetDismissScaleY(
+        progress: Float,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
+    ): Float {
+        val j = jellyStrength.coerceIn(0f, 1.6f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
         if (p <= 0f) return 1f
         val e = evaluateEaseInCubicBezier(p)
-        return (1f + 0.032f * sin(p * PI.toFloat()) - 0.040f * e).coerceIn(0.94f, 1.04f)
+        return (1f + 0.032f * j * sin(p * PI.toFloat()) - 0.040f * j * e).coerceIn(0.90f, 1.06f)
     }
 
     @JvmStatic
@@ -596,22 +671,34 @@ object LiquidGlassMenuBloomPhysics {
      * FragmentFloatingButton droplet bloom visibility curves (`factor` in `0..1`).
      */
     @JvmStatic
-    fun computeFabBloomScaleX(factor: Float): Float {
+    @JvmOverloads
+    fun computeFabBloomScaleX(
+        factor: Float,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
+    ): Float {
         if (factor <= 0f) return 0.35f
         if (factor >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val f = factor.coerceIn(0f, 1f)
         val base = 0.35f + 0.65f * (1f - (1f - f).pow(2.4f))
-        val wave = 0.055f * sin(f * 2f * PI.toFloat()) * (1f - f)
-        return (base - wave).coerceIn(0.35f, 1.07f)
+        val wave = 0.055f * j * sin(f * 2f * PI.toFloat()) * (1f - f)
+        return (base - wave).coerceIn(0.35f, 1.07f + extra)
     }
 
     @JvmStatic
-    fun computeFabBloomScaleY(factor: Float): Float {
+    @JvmOverloads
+    fun computeFabBloomScaleY(
+        factor: Float,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
+    ): Float {
         if (factor <= 0f) return 0.35f
         if (factor >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val extra = (j - 1f).coerceAtLeast(0f) * 0.055f
         val f = factor.coerceIn(0f, 1f)
         val base = 0.35f + 0.65f * (1f - (1f - f).pow(2.4f))
-        val wave = 0.055f * sin(f * 2f * PI.toFloat()) * (1f - f)
-        return (base + wave).coerceIn(0.35f, 1.07f)
+        val wave = 0.055f * j * sin(f * 2f * PI.toFloat()) * (1f - f)
+        return (base + wave).coerceIn(0.35f, 1.07f + extra)
     }
 }

@@ -557,13 +557,15 @@ fun FloatingBottomNavBar(
             dockPath.addRoundRect(RoundRect(dockRect, CornerRadius(dockRadius, dockRadius)))
 
             // Compute active lens geometry with jelly squash-and-stretch + wall impact compression + clamped horizontal expansion
-            val jelly = jellyPhysics.squashStretch(tabWidthPx)
+            val jellyMult = LiquidGlassPreferences.effectiveJellyStrength()
+            val jelly = jellyPhysics.squashStretch(tabWidthPx, jellyMult)
+            val wallFactor = (0.18f * jellyMult).coerceIn(0f, 0.30f)
             val squash = wallImpactSquash.value
             val (baseLeft, baseRight) = jellyPhysics.visualBounds(tabWidthPx)
             val rawLensLeft = trackPaddingPx + baseLeft
             val rawLensRight = trackPaddingPx + baseRight
             val baseCenterX = (rawLensLeft + rawLensRight) * 0.5f
-            val baseHalfW = ((rawLensRight - rawLensLeft) * 0.5f) * jelly.scaleX * (1f - 0.18f * squash)
+            val baseHalfW = ((rawLensRight - rawLensLeft) * 0.5f) * jelly.scaleX * (1f - wallFactor * squash)
 
             // Horizontal expansion ±12dp * lift, strictly clamped by roomLeft / roomRight inside dock
             val roomLeft = (baseCenterX - baseHalfW - trackPaddingPx).coerceAtLeast(0f)
@@ -578,7 +580,7 @@ fun FloatingBottomNavBar(
             val basePillTop = dockTop + trackPaddingPx
             val basePillBottom = dockBottom - trackPaddingPx
             val basePillCenterY = (basePillTop + basePillBottom) * 0.5f
-            val basePillHalfH = ((basePillBottom - basePillTop) * 0.5f) * jelly.scaleY * (1f + 0.18f * squash)
+            val basePillHalfH = ((basePillBottom - basePillTop) * 0.5f) * jelly.scaleY * (1f + wallFactor * squash)
             val lensTop = basePillCenterY - basePillHalfH - lensOverhangYPx * lift
             val lensBottom = basePillCenterY + basePillHalfH + lensOverhangYPx * lift
             val lensRect = Rect(lensLeft, lensTop, lensRight.coerceAtLeast(lensLeft + 4f), lensBottom.coerceAtLeast(lensTop + 4f))

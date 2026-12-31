@@ -26,6 +26,7 @@ object LiquidGlassPreferences {
     private const val KEY_DOCK_HAPTICS_ENABLED = "dock_haptics_enabled"
     private const val KEY_GYRO_SPECULAR_ENABLED = "gyro_specular_enabled"
     private const val KEY_METABALL_ANIMATIONS_ENABLED = "metaball_animations_enabled"
+    private const val KEY_JELLY_STRENGTH = "jelly_strength"
     private const val KEY_DYNAMIC_ISLAND_ENABLED = "dynamic_island_enabled"
     private const val KEY_PROGRESSIVE_EDGE_BLUR_ENABLED = "progressive_edge_blur_enabled"
     private const val KEY_LOTM_GRAY_FOG_ENABLED = "lotm_gray_fog_enabled"
@@ -40,6 +41,9 @@ object LiquidGlassPreferences {
     const val DEFAULT_DOCK_HAPTICS_ENABLED = true
     const val DEFAULT_GYRO_SPECULAR_ENABLED = true
     const val DEFAULT_METABALL_ANIMATIONS_ENABLED = true
+    const val DEFAULT_JELLY_STRENGTH = 1.0f
+    const val MIN_JELLY_STRENGTH = 0f
+    const val MAX_JELLY_STRENGTH = 1.8f
     const val DEFAULT_DYNAMIC_ISLAND_ENABLED = true
     const val DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED = true
     const val DEFAULT_LOTM_GRAY_FOG_ENABLED = true
@@ -60,6 +64,7 @@ object LiquidGlassPreferences {
     private var dockHapticsEnabledState: Boolean = DEFAULT_DOCK_HAPTICS_ENABLED
     private var gyroSpecularEnabledState: Boolean = DEFAULT_GYRO_SPECULAR_ENABLED
     private var metaballAnimationsEnabledState: Boolean = DEFAULT_METABALL_ANIMATIONS_ENABLED
+    private var jellyStrengthState: Float = DEFAULT_JELLY_STRENGTH
     private var dynamicIslandEnabledState: Boolean = DEFAULT_DYNAMIC_ISLAND_ENABLED
     private var progressiveEdgeBlurEnabledState: Boolean = DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED
     private var lotmGrayFogEnabledState: Boolean = DEFAULT_LOTM_GRAY_FOG_ENABLED
@@ -159,6 +164,16 @@ object LiquidGlassPreferences {
         }
 
     @JvmStatic
+    var jellyStrength: Float
+        get() = jellyStrengthState
+        set(value) {
+            val clamped = value.coerceIn(MIN_JELLY_STRENGTH, MAX_JELLY_STRENGTH)
+            if (jellyStrengthState == clamped) return
+            jellyStrengthState = clamped
+            persistAndNotify { putFloat(KEY_JELLY_STRENGTH, clamped) }
+        }
+
+    @JvmStatic
     var dynamicIslandEnabled: Boolean
         get() = dynamicIslandEnabledState
         set(value) {
@@ -207,6 +222,7 @@ object LiquidGlassPreferences {
         dockHapticsEnabledState = sp.getBoolean(KEY_DOCK_HAPTICS_ENABLED, DEFAULT_DOCK_HAPTICS_ENABLED)
         gyroSpecularEnabledState = sp.getBoolean(KEY_GYRO_SPECULAR_ENABLED, DEFAULT_GYRO_SPECULAR_ENABLED)
         metaballAnimationsEnabledState = sp.getBoolean(KEY_METABALL_ANIMATIONS_ENABLED, DEFAULT_METABALL_ANIMATIONS_ENABLED)
+        jellyStrengthState = sp.getFloat(KEY_JELLY_STRENGTH, DEFAULT_JELLY_STRENGTH).coerceIn(MIN_JELLY_STRENGTH, MAX_JELLY_STRENGTH)
         dynamicIslandEnabledState = sp.getBoolean(KEY_DYNAMIC_ISLAND_ENABLED, DEFAULT_DYNAMIC_ISLAND_ENABLED)
         progressiveEdgeBlurEnabledState = sp.getBoolean(KEY_PROGRESSIVE_EDGE_BLUR_ENABLED, DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED)
         lotmGrayFogEnabledState = sp.getBoolean(KEY_LOTM_GRAY_FOG_ENABLED, DEFAULT_LOTM_GRAY_FOG_ENABLED)
@@ -226,6 +242,7 @@ object LiquidGlassPreferences {
         dockHapticsEnabledState = DEFAULT_DOCK_HAPTICS_ENABLED
         gyroSpecularEnabledState = DEFAULT_GYRO_SPECULAR_ENABLED
         metaballAnimationsEnabledState = DEFAULT_METABALL_ANIMATIONS_ENABLED
+        jellyStrengthState = DEFAULT_JELLY_STRENGTH
         dynamicIslandEnabledState = DEFAULT_DYNAMIC_ISLAND_ENABLED
         progressiveEdgeBlurEnabledState = DEFAULT_PROGRESSIVE_EDGE_BLUR_ENABLED
         lotmGrayFogEnabledState = DEFAULT_LOTM_GRAY_FOG_ENABLED
@@ -240,6 +257,7 @@ object LiquidGlassPreferences {
             putBoolean(KEY_DOCK_HAPTICS_ENABLED, dockHapticsEnabledState)
             putBoolean(KEY_GYRO_SPECULAR_ENABLED, gyroSpecularEnabledState)
             putBoolean(KEY_METABALL_ANIMATIONS_ENABLED, metaballAnimationsEnabledState)
+            putFloat(KEY_JELLY_STRENGTH, jellyStrengthState)
             putBoolean(KEY_DYNAMIC_ISLAND_ENABLED, dynamicIslandEnabledState)
             putBoolean(KEY_PROGRESSIVE_EDGE_BLUR_ENABLED, progressiveEdgeBlurEnabledState)
             putBoolean(KEY_LOTM_GRAY_FOG_ENABLED, lotmGrayFogEnabledState)
@@ -310,6 +328,17 @@ object LiquidGlassPreferences {
     }
 
     @JvmStatic
+    @JvmOverloads
+    fun effectiveJellyStrength(
+        isEnabled: Boolean = enabledState,
+        jellyEnabled: Boolean = metaballAnimationsEnabledState,
+        strength: Float = jellyStrengthState
+    ): Float {
+        if (!isEnabled || !jellyEnabled) return 0f
+        return strength.coerceIn(MIN_JELLY_STRENGTH, MAX_JELLY_STRENGTH)
+    }
+
+    @JvmStatic
     fun currentRevision(): Int = revision
 
     @JvmStatic
@@ -365,6 +394,6 @@ object LiquidGlassPreferences {
     @JvmStatic
     fun summarySubtitle(): String {
         if (!enabledState) return "O‘chirilgan"
-        return "Shaffoflik ${(glassTransparencyState * 100).toInt()}% • Suv effekti ${(effectiveWaterIntensity() * 100).toInt()}%"
+        return "Shaffoflik ${(glassTransparencyState * 100).toInt()}% • Suv ${(effectiveWaterIntensity() * 100).toInt()}% • Jley ${(effectiveJellyStrength() * 100).toInt()}%"
     }
 }

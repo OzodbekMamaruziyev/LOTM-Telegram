@@ -936,4 +936,81 @@ class LiquidGlassShaderContractTest {
         assertTrue("Expected asymmetric back-return jelly", sawReturnAsymmetry)
         assertTrue("Expected anti-phase screen settle jelly", sawSettleAntiPhase)
     }
+
+    @Test
+    fun jellyStrengthPreferenceScalesAllJellyCurvesSafely() {
+        try {
+            LiquidGlassPreferences.resetToDefaults()
+            assertEquals(1.0f, LiquidGlassPreferences.jellyStrength, 0f)
+            assertEquals(1.0f, LiquidGlassPreferences.effectiveJellyStrength(), 0f)
+
+            LiquidGlassPreferences.jellyStrength = -0.5f
+            assertEquals(0f, LiquidGlassPreferences.jellyStrength, 0f)
+            LiquidGlassPreferences.jellyStrength = 2.6f
+            assertEquals(1.8f, LiquidGlassPreferences.jellyStrength, 0f)
+
+            LiquidGlassPreferences.metaballAnimationsEnabled = false
+            assertEquals(0f, LiquidGlassPreferences.effectiveJellyStrength(), 0f)
+            LiquidGlassPreferences.metaballAnimationsEnabled = true
+            LiquidGlassPreferences.enabled = false
+            assertEquals(0f, LiquidGlassPreferences.effectiveJellyStrength(), 0f)
+            LiquidGlassPreferences.resetToDefaults()
+            assertEquals(1.0f, LiquidGlassPreferences.jellyStrength, 0f)
+            assertEquals(1.0f, LiquidGlassPreferences.effectiveJellyStrength(), 0f)
+
+            // At 0f, curves must stay completely flat at 1f
+            for (i in 1 until 20) {
+                val p = i / 20f
+                assertEquals(1f, LiquidGlassJellyAnimator.computeTapJellyScaleX(p, 1f, false, 0f), 0f)
+                assertEquals(1f, LiquidGlassJellyAnimator.computeTapJellyScaleY(p, 1f, false, 0f), 0f)
+                assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleX(p, 0f), 0f)
+                assertEquals(1f, LiquidGlassJellyAnimator.computeSheetJellyScaleY(p, 0f), 0f)
+                assertEquals(1f, LiquidGlassJellyAnimator.computeScreenSettleScaleX(p, 0f), 0f)
+                assertEquals(1f, LiquidGlassJellyAnimator.computeScreenSettleScaleY(p, 0f), 0f)
+            }
+            val flatDock = LiquidGlassJellyMath.computeSquashStretch(60f, 0f, 100f, 1f, 0f)
+            assertEquals(1f, flatDock.scaleX, 0f)
+            assertEquals(1f, flatDock.scaleY, 0f)
+
+            // Monotonic peak scaling across 0.5f < 1.0f < 1.8f within safe positive bounds
+            fun peakTapDev(j: Float): Float {
+                var peak = 0f
+                for (i in 1 until 40) {
+                    val t = i / 40f
+                    val x = LiquidGlassJellyAnimator.computeTapJellyScaleX(t, 1f, false, j)
+                    val y = LiquidGlassJellyAnimator.computeTapJellyScaleY(t, 1f, false, j)
+                    assertTrue("Tap scale out of safe bounds for j=$j: $x $y", x in 0.5f..1.35f && y in 0.5f..1.35f)
+                    peak = maxOf(peak, kotlin.math.abs(x - 1f), kotlin.math.abs(y - 1f))
+                }
+                return peak
+            }
+
+            fun peakMenuOvershoot(j: Float): Float {
+                var peak = 0f
+                for (ms in 120..450 step 5) {
+                    val f = LiquidGlassMenuBloomPhysics.computeOpenFrame(ms.toFloat(), false, j)
+                    assertTrue("Open bloom scale out of safe bounds for j=$j: $f", f.scaleX in 0.3f..1.35f && f.scaleY in 0.4f..1.35f)
+                    peak = maxOf(peak, f.scaleX - 1f, f.scaleY - 1f)
+                }
+                return peak
+            }
+
+            val tapLow = peakTapDev(0.5f)
+            val tapMid = peakTapDev(1.0f)
+            val tapHigh = peakTapDev(1.8f)
+            assertTrue("Expected tap peak monotonic: $tapLow < $tapMid < $tapHigh", tapLow < tapMid && tapMid < tapHigh)
+
+            val dockLow = kotlin.math.abs(LiquidGlassJellyMath.computeSquashStretch(60f, 0f, 100f, 1f, 0.5f).scaleX - 1f)
+            val dockMid = kotlin.math.abs(LiquidGlassJellyMath.computeSquashStretch(60f, 0f, 100f, 1f, 1.0f).scaleX - 1f)
+            val dockHigh = kotlin.math.abs(LiquidGlassJellyMath.computeSquashStretch(60f, 0f, 100f, 1f, 1.8f).scaleX - 1f)
+            assertTrue("Expected dock peak monotonic: $dockLow < $dockMid < $dockHigh", dockLow < dockMid && dockMid < dockHigh)
+
+            val menuLow = peakMenuOvershoot(0.5f)
+            val menuMid = peakMenuOvershoot(1.0f)
+            val menuHigh = peakMenuOvershoot(1.8f)
+            assertTrue("Expected menu bloom overshoot monotonic: $menuLow < $menuMid < $menuHigh", menuLow < menuMid && menuMid < menuHigh)
+        } finally {
+            LiquidGlassPreferences.resetToDefaults()
+        }
+    }
 }

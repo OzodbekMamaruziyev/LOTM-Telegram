@@ -39,7 +39,11 @@ object LiquidGlassJellyAnimator {
 
     @JvmStatic
     fun isJellyEnabled(): Boolean =
-        LiquidGlassPreferences.enabled && LiquidGlassPreferences.metaballAnimationsEnabled
+        LiquidGlassPreferences.enabled &&
+            LiquidGlassPreferences.metaballAnimationsEnabled &&
+            LiquidGlassPreferences.jellyStrength > 0.005f
+
+    private fun currentJellyScale(): Float = LiquidGlassPreferences.effectiveJellyStrength()
 
     @JvmStatic
     fun computeJellyOscillation(
@@ -55,23 +59,29 @@ object LiquidGlassJellyAnimator {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun computePressJellyScaleX(
         pressedT: Float,
         bounceScale: Float,
-        diff: Float
+        diff: Float,
+        jellyStrength: Float = currentJellyScale()
     ): Float {
         if (pressedT == 0f && bounceScale == 1f) return 1f
-        return ((1f - diff * 0.48f * pressedT) * bounceScale).coerceIn(0.78f, 1.14f)
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        return ((1f - diff * 0.48f * j * pressedT) * bounceScale).coerceIn(0.68f, 1.24f)
     }
 
     @JvmStatic
+    @JvmOverloads
     fun computePressJellyScaleY(
         pressedT: Float,
         bounceScale: Float,
-        diff: Float
+        diff: Float,
+        jellyStrength: Float = currentJellyScale()
     ): Float {
         if (pressedT == 0f && bounceScale == 1f) return 1f
-        return ((1f - diff * 1.42f * pressedT) * bounceScale).coerceIn(0.74f, 1.18f)
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        return ((1f - diff * 1.42f * j * pressedT) * bounceScale).coerceIn(0.62f, 1.26f)
     }
 
     /**
@@ -79,34 +89,40 @@ object LiquidGlassJellyAnimator {
      * Exact 1.0f at progress <= 0f and >= 1f.
      */
     @JvmStatic
+    @JvmOverloads
     fun computeTapJellyScaleX(
         progress: Float,
         strength: Float,
-        isWideRow: Boolean
+        isWideRow: Boolean,
+        jellyMultiplier: Float = currentJellyScale()
     ): Float {
         if (progress <= 0f || progress >= 1f) return 1f
-        val s = strength.coerceIn(0.2f, 1.3f)
+        val s = (strength.coerceIn(0.2f, 1.3f) * jellyMultiplier.coerceIn(0f, 1.8f)).coerceIn(0f, 2.2f)
+        if (s <= 0.001f) return 1f
         val osc = computeJellyOscillation(progress, 1f, 1.75f, 2.55f)
         return if (!isWideRow) {
-            (1f + 0.145f * s * osc).coerceIn(0.84f, 1.16f)
+            (1f + 0.145f * s * osc).coerceIn(0.76f, 1.24f)
         } else {
-            (1f - 0.030f * s * abs(osc) - 0.020f * s * osc).coerceIn(0.94f, 1.025f)
+            (1f - 0.030f * s * abs(osc) - 0.020f * s * osc).coerceIn(0.90f, 1.045f)
         }
     }
 
     @JvmStatic
+    @JvmOverloads
     fun computeTapJellyScaleY(
         progress: Float,
         strength: Float,
-        isWideRow: Boolean
+        isWideRow: Boolean,
+        jellyMultiplier: Float = currentJellyScale()
     ): Float {
         if (progress <= 0f || progress >= 1f) return 1f
-        val s = strength.coerceIn(0.2f, 1.3f)
+        val s = (strength.coerceIn(0.2f, 1.3f) * jellyMultiplier.coerceIn(0f, 1.8f)).coerceIn(0f, 2.2f)
+        if (s <= 0.001f) return 1f
         val osc = computeJellyOscillation(progress, 1f, 1.75f, 2.55f)
         return if (!isWideRow) {
-            (1f - 0.175f * s * osc).coerceIn(0.82f, 1.18f)
+            (1f - 0.175f * s * osc).coerceIn(0.74f, 1.26f)
         } else {
-            (1f - 0.120f * s * osc).coerceIn(0.90f, 1.06f)
+            (1f - 0.120f * s * osc).coerceIn(0.84f, 1.11f)
         }
     }
 
@@ -115,21 +131,33 @@ object LiquidGlassJellyAnimator {
      * Starts as a small droplet right at the anchor corner and blooms outward with subtle jelly wobble.
      */
     @JvmStatic
-    fun computePopupBloomScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computePopupBloomScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val maxCap = 1.055f + (j - 1f).coerceAtLeast(0f) * 0.045f
         val p = progress.coerceIn(0f, 1f)
         val easeX = 1f - (1f - p).pow(3.4f)
         val wobble = computeJellyOscillation(p, 1f, 1.55f, 2.8f)
-        return (0.14f + 0.86f * easeX + 0.068f * wobble).coerceIn(0.12f, 1.055f)
+        return (0.14f + 0.86f * easeX + 0.068f * j * wobble).coerceIn(0.12f, maxCap)
     }
 
     @JvmStatic
-    fun computePopupBloomScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computePopupBloomScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        val maxCap = 1.055f + (j - 1f).coerceAtLeast(0f) * 0.045f
         val p = progress.coerceIn(0f, 1f)
         val easeY = 1f - (1f - p).pow(2.5f)
         val wobble = computeJellyOscillation(p, 1f, 1.55f, 2.8f)
-        return (0.10f + 0.90f * easeY - 0.062f * wobble).coerceIn(0.08f, 1.055f)
+        return (0.10f + 0.90f * easeY - 0.062f * j * wobble).coerceIn(0.08f, maxCap)
     }
 
     @JvmStatic
@@ -143,19 +171,29 @@ object LiquidGlassJellyAnimator {
      * Brief suction tug before smoothly retracting back into the anchor corner.
      */
     @JvmStatic
-    fun computePopupRetractScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computePopupRetractScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
+        val j = jellyStrength.coerceIn(0f, 1.8f)
         val p = progress.coerceIn(0f, 1f)
         val easeIn = p * p * (0.4f + 0.6f * p)
         val prePull = sin((p / 0.25f).coerceIn(0f, 1f) * PI.toFloat()) * (1f - easeIn)
-        return (1f + 0.036f * prePull - 0.88f * easeIn).coerceIn(0.12f, 1.045f)
+        return (1f + 0.036f * j * prePull - 0.88f * easeIn).coerceIn(0.12f, 1.07f)
     }
 
     @JvmStatic
-    fun computePopupRetractScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computePopupRetractScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
+        val j = jellyStrength.coerceIn(0f, 1.8f)
         val p = progress.coerceIn(0f, 1f)
         val easeIn = p * p * (0.4f + 0.6f * p)
         val prePull = sin((p / 0.25f).coerceIn(0f, 1f) * PI.toFloat()) * (1f - easeIn)
-        return (1f - 0.042f * prePull - 0.92f * easeIn).coerceIn(0.08f, 1.04f)
+        return (1f - 0.042f * j * prePull - 0.92f * easeIn).coerceIn(0.08f, 1.07f)
     }
 
     @JvmStatic
@@ -165,57 +203,93 @@ object LiquidGlassJellyAnimator {
     }
 
     @JvmStatic
-    fun computePopupJellyScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computePopupJellyScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p) * (1f - p) * (1f - p)
         val base = 0.82f + 0.18f * easeOut
-        val wobble = computeJellyOscillation(p, 0.072f, 1.55f, 3.2f)
-        return (base + wobble).coerceIn(0.78f, 1.12f)
+        val wobble = computeJellyOscillation(p, 0.072f * j, 1.55f, 3.2f)
+        return (base + wobble).coerceIn(0.74f, 1.18f)
     }
 
     @JvmStatic
-    fun computePopupJellyScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computePopupJellyScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p) * (1f - p) * (1f - p)
         val base = 0.89f + 0.11f * easeOut
-        val wobble = -computeJellyOscillation(p, 0.066f, 1.55f, 3.2f)
-        return (base + wobble).coerceIn(0.78f, 1.12f)
+        val wobble = -computeJellyOscillation(p, 0.066f * j, 1.55f, 3.2f)
+        return (base + wobble).coerceIn(0.74f, 1.18f)
     }
 
     @JvmStatic
-    fun computeSheetJellyScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computeSheetJellyScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress <= 0f || progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
-        return (1f - computeJellyOscillation(p, 0.052f, 1.25f, 2.3f)).coerceIn(0.91f, 1.09f)
+        return (1f - computeJellyOscillation(p, 0.052f * j, 1.25f, 2.3f)).coerceIn(0.86f, 1.14f)
     }
 
     @JvmStatic
-    fun computeSheetJellyScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computeSheetJellyScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress <= 0f || progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
-        return (1f + computeJellyOscillation(p, 0.056f, 1.25f, 2.3f)).coerceIn(0.91f, 1.09f)
+        return (1f + computeJellyOscillation(p, 0.056f * j, 1.25f, 2.3f)).coerceIn(0.86f, 1.14f)
     }
 
     @JvmStatic
-    fun computeScreenEnterScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenEnterScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.001f) return 1f
+        val jBase = j.coerceIn(0f, 1.5f)
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p) * (1f - p) * (1f - p)
-        val base = 0.958f + 0.042f * easeOut
-        val wobble = computeJellyOscillation(p, 0.018f, 1.25f, 3.0f)
-        return (base + wobble).coerceIn(0.93f, 1.04f)
+        val base = (1f - 0.042f * jBase) + 0.042f * jBase * easeOut
+        val wobble = computeJellyOscillation(p, 0.018f * j, 1.25f, 3.0f)
+        return (base + wobble).coerceIn(0.90f, 1.06f)
     }
 
     @JvmStatic
-    fun computeScreenEnterScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenEnterScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.001f) return 1f
+        val jBase = j.coerceIn(0f, 1.5f)
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p) * (1f - p) * (1f - p)
-        val base = 0.984f + 0.016f * easeOut
-        val wobble = -computeJellyOscillation(p, 0.018f, 1.25f, 3.0f)
-        return (base + wobble).coerceIn(0.93f, 1.04f)
+        val base = (1f - 0.016f * jBase) + 0.016f * jBase * easeOut
+        val wobble = -computeJellyOscillation(p, 0.018f * j, 1.25f, 3.0f)
+        return (base + wobble).coerceIn(0.90f, 1.06f)
     }
 
     @JvmStatic
@@ -340,8 +414,9 @@ object LiquidGlassJellyAnimator {
         }
         val startX = view.scaleX
         val startY = view.scaleY
-        val targetX = if (isWideRow) 0.972f else 1.055f
-        val targetY = if (isWideRow) 0.945f else 0.910f
+        val j = currentJellyScale()
+        val targetX = if (isWideRow) (1f - 0.028f * j).coerceIn(0.94f, 1f) else (1f + 0.055f * j).coerceIn(1f, 1.11f)
+        val targetY = if (isWideRow) (1f - 0.055f * j).coerceIn(0.89f, 1f) else (1f - 0.090f * j).coerceIn(0.82f, 1f)
 
         entry.isPressedDown = true
         entry.isTapRebound = false
@@ -515,81 +590,141 @@ object LiquidGlassJellyAnimator {
     // ===== Back-navigation window Jelly physics curves =====
 
     @JvmStatic
-    fun computeScreenBackExitScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenBackExitScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress <= 0f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
         val e = LiquidGlassMenuBloomPhysics.evaluateEaseInCubicBezier(p)
-        return (1f - 0.085f * e).coerceIn(0.90f, 1f)
+        return (1f - 0.085f * j * e).coerceIn(0.86f, 1f)
     }
 
     @JvmStatic
-    fun computeScreenBackExitScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenBackExitScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress <= 0f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
         val e = LiquidGlassMenuBloomPhysics.evaluateEaseInCubicBezier(p)
-        return (1f + 0.022f * sin(p * PI.toFloat()) - 0.048f * e).coerceIn(0.94f, 1.03f)
+        return (1f + 0.022f * j * sin(p * PI.toFloat()) - 0.048f * j * e).coerceIn(0.90f, 1.055f)
     }
 
     @JvmStatic
-    fun computeScreenBackReturnScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenBackReturnScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p).pow(3f)
-        val base = 0.952f + 0.048f * easeOut
-        val wobble = computeJellyOscillation(p, 0.020f, 1.30f, 2.9f)
-        return (base + wobble).coerceIn(0.94f, 1.03f)
+        val base = (1f - 0.048f * j) + 0.048f * j * easeOut
+        val wobble = computeJellyOscillation(p, 0.020f * j, 1.30f, 2.9f)
+        return (base + wobble).coerceIn(0.90f, 1.055f)
     }
 
     @JvmStatic
-    fun computeScreenBackReturnScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenBackReturnScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p).pow(3f)
-        val base = 0.974f + 0.026f * easeOut
-        val wobble = -computeJellyOscillation(p, 0.018f, 1.30f, 2.9f)
-        return (base + wobble).coerceIn(0.95f, 1.03f)
+        val base = (1f - 0.026f * j) + 0.026f * j * easeOut
+        val wobble = -computeJellyOscillation(p, 0.018f * j, 1.30f, 2.9f)
+        return (base + wobble).coerceIn(0.92f, 1.055f)
     }
 
     @JvmStatic
-    fun computePredictiveBackScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computePredictiveBackScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
-        return (1f - 0.026f * sin(p * (PI.toFloat() * 0.5f))).coerceIn(0.96f, 1f)
+        return (1f - 0.026f * j * sin(p * (PI.toFloat() * 0.5f))).coerceIn(0.94f, 1f)
     }
 
     @JvmStatic
-    fun computePredictiveBackScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computePredictiveBackScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
         val p = progress.coerceIn(0f, 1f)
-        return (1f + 0.018f * sin(p * (PI.toFloat() * 0.5f))).coerceIn(1f, 1.025f)
+        return (1f + 0.018f * j * sin(p * (PI.toFloat() * 0.5f))).coerceIn(1f, 1.045f)
     }
 
     @JvmStatic
-    fun computeSwipeBackUnderScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computeSwipeBackUnderScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
-        if (progress <= 0f) return 0.962f
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
+        if (progress <= 0f) return (1f - 0.038f * j).coerceIn(0.93f, 1f)
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p) * (1f - p)
-        return (0.962f + 0.038f * easeOut).coerceIn(0.96f, 1f)
+        return ((1f - 0.038f * j) + 0.038f * j * easeOut).coerceIn(0.93f, 1f)
     }
 
     @JvmStatic
-    fun computeSwipeBackUnderScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computeSwipeBackUnderScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress >= 1f) return 1f
-        if (progress <= 0f) return 0.976f
+        val j = jellyStrength.coerceIn(0f, 1.5f)
+        if (j <= 0.001f) return 1f
+        if (progress <= 0f) return (1f - 0.024f * j).coerceIn(0.95f, 1f)
         val p = progress.coerceIn(0f, 1f)
         val easeOut = 1f - (1f - p) * (1f - p)
-        return (0.976f + 0.024f * easeOut).coerceIn(0.97f, 1f)
+        return ((1f - 0.024f * j) + 0.024f * j * easeOut).coerceIn(0.95f, 1f)
     }
 
     @JvmStatic
-    fun computeScreenSettleScaleX(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenSettleScaleX(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress <= 0f || progress >= 1f) return 1f
-        return (1f + computeJellyOscillation(progress, 0.024f, 1.35f, 3.0f)).coerceIn(0.97f, 1.03f)
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.001f) return 1f
+        return (1f + computeJellyOscillation(progress, 0.024f * j, 1.35f, 3.0f)).coerceIn(0.94f, 1.06f)
     }
 
     @JvmStatic
-    fun computeScreenSettleScaleY(progress: Float): Float {
+    @JvmOverloads
+    fun computeScreenSettleScaleY(
+        progress: Float,
+        jellyStrength: Float = currentJellyScale()
+    ): Float {
         if (progress <= 0f || progress >= 1f) return 1f
-        return (1f - computeJellyOscillation(progress, 0.020f, 1.35f, 3.0f)).coerceIn(0.97f, 1.03f)
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.001f) return 1f
+        return (1f - computeJellyOscillation(progress, 0.020f * j, 1.35f, 3.0f)).coerceIn(0.94f, 1.06f)
     }
 
     @JvmStatic

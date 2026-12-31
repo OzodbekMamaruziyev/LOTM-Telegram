@@ -72,22 +72,30 @@ object LiquidGlassJellyMath {
         leadingOffset: Float,
         trailingOffset: Float,
         tabWidth: Float,
-        travelDirection: Float = 0f
+        travelDirection: Float = 0f,
+        jellyStrength: Float = 1f
     ): JellyScale {
         if (tabWidth <= 1e-3f) return JellyScale(1f, 1f, 0f)
         val lagFraction = (leadingOffset - trailingOffset) / tabWidth
+        val j = jellyStrength.coerceIn(0f, 1.8f)
+        if (j <= 0.001f) return JellyScale(1f, 1f, lagFraction)
+        val extra = (j - 1f).coerceAtLeast(0f)
+        val minScaleX = (MIN_SCALE_X - 0.125f * extra).coerceAtLeast(0.76f)
+        val maxScaleX = (MAX_SCALE_X + 0.125f * extra).coerceAtMost(1.28f)
+        val minScaleY = (MIN_SCALE_Y - 0.125f * extra).coerceAtLeast(0.78f)
+        val maxScaleY = (MAX_SCALE_Y + 0.125f * extra).coerceAtMost(1.24f)
         val mag = abs(lagFraction).coerceIn(0f, 1.5f)
         val isOvershoot = travelDirection != 0f && lagFraction != 0f && sign(lagFraction) != sign(travelDirection)
 
         return if (isOvershoot) {
             val t = (mag / 0.35f).coerceIn(0f, 1f)
-            val scaleX = (1f - 0.14f * t).coerceIn(MIN_SCALE_X, MAX_SCALE_X)
-            val scaleY = (1f + 0.14f * t).coerceIn(MIN_SCALE_Y, MAX_SCALE_Y)
+            val scaleX = (1f - 0.14f * j * t).coerceIn(minScaleX, maxScaleX)
+            val scaleY = (1f + 0.14f * j * t).coerceIn(minScaleY, maxScaleY)
             JellyScale(scaleX = scaleX, scaleY = scaleY, lagFraction = lagFraction)
         } else {
             val t = (mag / 0.55f).coerceIn(0f, 1f)
-            val scaleX = (1f + 0.18f * t).coerceIn(MIN_SCALE_X, MAX_SCALE_X)
-            val scaleY = (1f - 0.12f * t).coerceIn(MIN_SCALE_Y, MAX_SCALE_Y)
+            val scaleX = (1f + 0.18f * j * t).coerceIn(minScaleX, maxScaleX)
+            val scaleY = (1f - 0.12f * j * t).coerceIn(minScaleY, maxScaleY)
             JellyScale(scaleX = scaleX, scaleY = scaleY, lagFraction = lagFraction)
         }
     }
@@ -130,12 +138,16 @@ class LiquidGlassJellyPhysics(
         return (leadingOffsetAnim.value + trailingOffsetAnim.value) * 0.5f + tabWidth * 0.5f
     }
 
-    fun squashStretch(tabWidth: Float): JellyScale {
+    fun squashStretch(
+        tabWidth: Float,
+        jellyStrength: Float = LiquidGlassPreferences.effectiveJellyStrength()
+    ): JellyScale {
         return LiquidGlassJellyMath.computeSquashStretch(
             leadingOffset = leadingOffsetAnim.value,
             trailingOffset = trailingOffsetAnim.value,
             tabWidth = tabWidth,
-            travelDirection = lastTravelDirection
+            travelDirection = lastTravelDirection,
+            jellyStrength = jellyStrength
         )
     }
 

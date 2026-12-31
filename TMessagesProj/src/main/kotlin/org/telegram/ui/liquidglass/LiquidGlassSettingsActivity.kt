@@ -140,6 +140,7 @@ private fun LiquidGlassSettingsScreen(
     val dockHaptics = LiquidGlassPreferences.dockHapticsEnabled
     val gyroSpecular = LiquidGlassPreferences.gyroSpecularEnabled
     val metaballAnimations = LiquidGlassPreferences.metaballAnimationsEnabled
+    val jellyStrength = LiquidGlassPreferences.jellyStrength
     val dynamicIsland = LiquidGlassPreferences.dynamicIslandEnabled
     val progressiveEdgeBlur = LiquidGlassPreferences.progressiveEdgeBlurEnabled
     val lotmGrayFog = LiquidGlassPreferences.lotmGrayFogEnabled
@@ -186,7 +187,8 @@ private fun LiquidGlassSettingsScreen(
             waterIntensity = LiquidGlassPreferences.effectiveWaterIntensity(),
             rimStrength = LiquidGlassPreferences.effectiveSpecularStrength(),
             lotmGrayFog = enabled && lotmGrayFog,
-            metaballEnabled = enabled && metaballAnimations
+            metaballEnabled = enabled && metaballAnimations,
+            jellyStrength = LiquidGlassPreferences.effectiveJellyStrength()
         )
 
         // Master Toggle Card
@@ -292,6 +294,7 @@ private fun LiquidGlassSettingsScreen(
                             LiquidGlassPreferences.specularRimStrength = 1.15f
                             LiquidGlassPreferences.gyroSpecularEnabled = true
                             LiquidGlassPreferences.metaballAnimationsEnabled = true
+                            LiquidGlassPreferences.jellyStrength = 1.15f
                             LiquidGlassPreferences.dynamicIslandEnabled = true
                             LiquidGlassPreferences.progressiveEdgeBlurEnabled = true
                             LiquidGlassPreferences.lotmGrayFogEnabled = true
@@ -476,6 +479,66 @@ private fun LiquidGlassSettingsScreen(
                     textSecondary = textSecondary,
                     onCheckedChange = { LiquidGlassPreferences.metaballAnimationsEnabled = it }
                 )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SettingSliderHeader(
+                        title = "Jley (Jelly) kuchi",
+                        valueText = "${kotlin.math.round(jellyStrength * 100f).toInt()}%",
+                        textPrimary = textPrimary,
+                        accentColor = Color(0xFF4CC9FF)
+                    )
+                    BasicText(
+                        text = "0% — o‘chiq, 100% — standart, 180% — kuchli elastik jley",
+                        style = TextStyle(color = textSecondary, fontSize = 12.sp)
+                    )
+                    LiquidGlassSlider(
+                        value = jellyStrength,
+                        valueRange = 0f..1.8f,
+                        accentColor = Color(0xFF4CC9FF),
+                        isDark = isDark,
+                        enabled = enabled && metaballAnimations,
+                        onValueChange = { LiquidGlassPreferences.jellyStrength = it }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PresetChip(
+                            label = "50%",
+                            selected = kotlin.math.abs(jellyStrength - 0.50f) < 0.04f,
+                            isDark = isDark,
+                            accentColor = Color(0xFF4CC9FF),
+                            modifier = Modifier.weight(1f),
+                            onClick = { LiquidGlassPreferences.jellyStrength = 0.50f }
+                        )
+                        PresetChip(
+                            label = "100%",
+                            selected = kotlin.math.abs(jellyStrength - 1.00f) < 0.04f,
+                            isDark = isDark,
+                            accentColor = Color(0xFF4CC9FF),
+                            modifier = Modifier.weight(1f),
+                            onClick = { LiquidGlassPreferences.jellyStrength = 1.00f }
+                        )
+                        PresetChip(
+                            label = "140%",
+                            selected = kotlin.math.abs(jellyStrength - 1.40f) < 0.04f,
+                            isDark = isDark,
+                            accentColor = Color(0xFF4CC9FF),
+                            modifier = Modifier.weight(1f),
+                            onClick = { LiquidGlassPreferences.jellyStrength = 1.40f }
+                        )
+                        PresetChip(
+                            label = "180%",
+                            selected = kotlin.math.abs(jellyStrength - 1.80f) < 0.04f,
+                            isDark = isDark,
+                            accentColor = Color(0xFF4CC9FF),
+                            modifier = Modifier.weight(1f),
+                            onClick = { LiquidGlassPreferences.jellyStrength = 1.80f }
+                        )
+                    }
+                }
                 AnimationToggleRow(
                     title = "«Dynamic Island» audio kapsulasi",
                     subtitle = "Tepadagi musiqa va qo‘ng‘iroq panelida ekvalayzer va shisha morf",
@@ -682,7 +745,8 @@ private fun LiveLiquidGlassPreviewCard(
     waterIntensity: Float,
     rimStrength: Float,
     lotmGrayFog: Boolean,
-    metaballEnabled: Boolean
+    metaballEnabled: Boolean,
+    jellyStrength: Float
 ) {
     var tapPos by remember { mutableStateOf(Offset.Unspecified) }
     var tapStartMs by remember { mutableLongStateOf(0L) }
@@ -894,8 +958,8 @@ private fun LiveLiquidGlassPreviewCard(
             }
 
             if (metaballEnabled && rippleProgress > 0f) {
-                val jx = LiquidGlassJellyAnimator.computeSheetJellyScaleX(rippleProgress)
-                val jy = LiquidGlassJellyAnimator.computeSheetJellyScaleY(rippleProgress)
+                val jx = LiquidGlassJellyAnimator.computeSheetJellyScaleX(rippleProgress, jellyStrength)
+                val jy = LiquidGlassJellyAnimator.computeSheetJellyScaleY(rippleProgress, jellyStrength)
                 nativeCanvas.save()
                 nativeCanvas.scale(1f + (jx - 1f) * 2.2f, 1f + (jy - 1f) * 2.2f, orbCx, orbCy)
                 LiquidGlassPaintHelper.drawGlassOrb(
@@ -1013,16 +1077,36 @@ private fun Modifier.liquidJellyTap(
     interactionSource: MutableInteractionSource,
     isWide: Boolean = false
 ): Modifier {
+    @Suppress("UNUSED_VARIABLE")
+    val prefRev = LiquidGlassPreferences.revision
     val pressed by interactionSource.collectIsPressedAsState()
-    val jellyOn = enabled && LiquidGlassJellyAnimator.isJellyEnabled()
+    val j = if (enabled) LiquidGlassPreferences.effectiveJellyStrength() else 0f
+    val jellyOn = j > 0.005f
+    val targetX = if (jellyOn && pressed) {
+        if (isWide) (1f - 0.028f * j).coerceIn(0.92f, 1f) else (1f + 0.06f * j).coerceIn(1f, 1.12f)
+    } else {
+        1f
+    }
+    val targetY = if (jellyOn && pressed) {
+        if (isWide) (1f - 0.065f * j).coerceIn(0.86f, 1f) else (1f - 0.10f * j).coerceIn(0.80f, 1f)
+    } else {
+        1f
+    }
+    val dampingScale = (0.72f + 0.28f * j).coerceAtLeast(0.5f)
     val scaleX by animateFloatAsState(
-        targetValue = if (jellyOn && pressed) (if (isWide) 0.972f else 1.06f) else 1f,
-        animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f),
+        targetValue = targetX,
+        animationSpec = spring(
+            dampingRatio = (0.42f / dampingScale).coerceIn(0.26f, 0.75f),
+            stiffness = 520f
+        ),
         label = "jellyScaleX"
     )
     val scaleY by animateFloatAsState(
-        targetValue = if (jellyOn && pressed) (if (isWide) 0.935f else 0.90f) else 1f,
-        animationSpec = spring(dampingRatio = 0.38f, stiffness = 480f),
+        targetValue = targetY,
+        animationSpec = spring(
+            dampingRatio = (0.38f / dampingScale).coerceIn(0.24f, 0.75f),
+            stiffness = 480f
+        ),
         label = "jellyScaleY"
     )
     return this.graphicsLayer {
