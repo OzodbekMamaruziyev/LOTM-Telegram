@@ -920,6 +920,31 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 result = super.drawChild(canvas, child, drawingTime);
                 canvas.restore();
             } else {
+                if (child == floatingButtonStories && floatingButton3 != null
+                        && floatingButtonStories.getVisibility() == VISIBLE && floatingButton3.getVisibility() == VISIBLE
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()) {
+                    final float fMain = floatingButton3.getVisibilityFactor();
+                    final float fSub = floatingButtonStories.getVisibilityFactor();
+                    final boolean active = (fMain > 0.04f && fMain < 0.96f)
+                            || (fSub > 0.04f && fSub < 0.96f)
+                            || floatingButton3.isPressed()
+                            || floatingButtonStories.isPressed();
+                    if (active) {
+                        final float x1 = floatingButton3.getX() + floatingButton3.getMeasuredWidth() * 0.5f;
+                        final float y1 = floatingButton3.getY() + floatingButton3.getMeasuredHeight() * 0.5f;
+                        final float r1 = floatingButton3.getMeasuredWidth() * 0.44f * floatingButton3.getScaleX();
+                        final float x2 = floatingButtonStories.getX() + floatingButtonStories.getMeasuredWidth() * 0.5f;
+                        final float y2 = floatingButtonStories.getY() + floatingButtonStories.getMeasuredHeight() * 0.5f;
+                        final float r2 = floatingButtonStories.getMeasuredWidth() * 0.38f * floatingButtonStories.getScaleX();
+                        org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                                canvas, x1, y1, r1, x2, y2, r2, dp(38),
+                                Theme.getColor(Theme.key_chats_actionBackground),
+                                Theme.isCurrentThemeDark(), AndroidUtilities.density,
+                                Math.min(floatingButton3.getAlpha(), floatingButtonStories.getAlpha())
+                        );
+                    }
+                }
                 result = super.drawChild(canvas, child, drawingTime);
             }
             return result;
@@ -1778,8 +1803,41 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             super.onDraw(canvas);
         }
 
+        private final org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay progressiveBlurOverlay =
+                new org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay();
+
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if (!org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.isBlurCapturing()
+                    && rightFragmentOpenedProgress == 0f
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getProgressiveEdgeBlurEnabled()) {
+                final int h = getMeasuredHeight();
+                final boolean scrolledDown = scrollYOffset < -dp(2) || canScrollVertically(-1);
+                final int topBandH = scrolledDown ? Math.min(h / 5, Math.max(dp(44), getPaddingTop())) : 0;
+                final int botBandH = Math.min(h / 5, dp(78));
+                final int botStart = Math.max(topBandH, h - botBandH);
+                progressiveBlurOverlay.drawWithProgressiveEdges(
+                        canvas,
+                        getMeasuredWidth(),
+                        h,
+                        0,
+                        topBandH,
+                        botStart,
+                        botBandH,
+                        Theme.isCurrentThemeDark(),
+                        AndroidUtilities.density,
+                        c -> {
+                            dispatchDrawContent(c);
+                            return kotlin.Unit.INSTANCE;
+                        }
+                );
+            } else {
+                dispatchDrawContent(canvas);
+            }
+        }
+
+        private void dispatchDrawContent(Canvas canvas) {
             canvas.save();
             if (rightFragmentOpenedProgress > 0) {
                 canvas.clipRect(0, 0, AndroidUtilities.lerp(getMeasuredWidth(), dp(RightSlidingDialogContainer.getRightPaddingSize()), rightFragmentOpenedProgress), getMeasuredHeight());
@@ -2016,6 +2074,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            progressiveBlurOverlay.discard();
         }
 
         @Override
@@ -2696,7 +2755,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             iBlur3FactoryLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlass);
             iBlur3FactoryLiquidGlass.setLiquidGlassEffectAllowed(true);
-            iBlur3FactoryLiquidGlass.setOutset(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? dp(8) : dp(48));
+            iBlur3FactoryLiquidGlass.setOutset((LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) || org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) ? dp(8) : dp(48));
 
             iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(iBlur3SourceGlassFrosted);
             iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
@@ -3438,12 +3497,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
+                logoDrawable = context.getResources().getDrawable(R.drawable.lotm_wordmark).mutate();
                 logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
                 // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
                 // theme hook only recolors when the color differs from the last one applied
                 logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
-                SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
+                SpannableStringBuilder ssb = new SpannableStringBuilder("LOTM");
                 ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 actionBar.setTitle(ssb, statusDrawable);
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);

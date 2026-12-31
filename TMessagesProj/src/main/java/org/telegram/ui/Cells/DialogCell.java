@@ -5410,6 +5410,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 } else {
                     canvas.drawRoundRect(rect, dp(11.5f), dp(11.5f), paint);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas, rect, dp(11.5f), false, (1.0f - reorderIconProgress) * 0.72f, false
+                    );
                     if (outline) {
                         canvas.drawRoundRect(rect, dp(11.5f), dp(11.5f), counterPaintOutline);
                     }

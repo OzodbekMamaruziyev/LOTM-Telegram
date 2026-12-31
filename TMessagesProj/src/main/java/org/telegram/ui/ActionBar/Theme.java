@@ -4458,8 +4458,14 @@ public class Theme {
     public static Drawable createSimpleSelectorCircleDrawable(int size, int defaultColor, int pressedColor) {
         OvalShape ovalShape = new OvalShape();
         ovalShape.resize(size, size);
-        ShapeDrawable defaultDrawable = new ShapeDrawable(ovalShape);
-        defaultDrawable.getPaint().setColor(defaultColor);
+        Drawable defaultDrawable;
+        if (Color.alpha(defaultColor) > 0) {
+            defaultDrawable = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createCircle(defaultColor);
+        } else {
+            ShapeDrawable shape = new ShapeDrawable(ovalShape);
+            shape.getPaint().setColor(defaultColor);
+            defaultDrawable = shape;
+        }
         ShapeDrawable pressedDrawable = new ShapeDrawable(ovalShape);
         pressedDrawable.getPaint().setColor(0xffffffff);
         ColorStateList colorStateList = new ColorStateList(
@@ -4569,9 +4575,24 @@ public class Theme {
         return createSimpleSelectorRoundRectDrawable(rad, defaultColor, pressedColor, maskColor, 0);
     }
     private static Drawable createSimpleSelectorRoundRectDrawable(float[] rad, int defaultColor, int pressedColor, int maskColor, int inset) {
-        ShapeDrawable defaultDrawable = new ShapeDrawable(new RoundRectShape(rad, null, null));
-        defaultDrawable.setPadding(inset, inset, inset, inset);
-        defaultDrawable.getPaint().setColor(defaultColor);
+        boolean hasRadius = false;
+        if (rad != null) {
+            for (float r : rad) {
+                if (r > 0f) {
+                    hasRadius = true;
+                    break;
+                }
+            }
+        }
+        Drawable defaultDrawable;
+        if (Color.alpha(defaultColor) > 0 && hasRadius) {
+            defaultDrawable = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(defaultColor, rad, inset);
+        } else {
+            ShapeDrawable shape = new ShapeDrawable(new RoundRectShape(rad, null, null));
+            shape.setPadding(inset, inset, inset, inset);
+            shape.getPaint().setColor(defaultColor);
+            defaultDrawable = shape;
+        }
         ShapeDrawable pressedDrawable = new ShapeDrawable(new RoundRectShape(rad, null, null));
         pressedDrawable.getPaint().setColor(maskColor);
         pressedDrawable.setPadding(inset, inset, inset, inset);
@@ -5196,7 +5217,17 @@ public class Theme {
             new int[][] { StateSet.WILD_CARD },
             new int[] { rippleColor }
         );
-        return new BaseCell.RippleDrawableSafe(colorStateList, createRoundRectDrawable(dp(topRad), dp(bottomRad), color), maskDrawable);
+        final Drawable bg;
+        if (Color.alpha(color) > 0 && (topRad > 0 || bottomRad > 0)) {
+            final float tr = dp(topRad);
+            final float br = dp(bottomRad);
+            bg = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(
+                color, new float[]{tr, tr, tr, tr, br, br, br, br}, 0
+            );
+        } else {
+            bg = createRoundRectDrawable(dp(topRad), dp(bottomRad), color);
+        }
+        return new BaseCell.RippleDrawableSafe(colorStateList, bg, maskDrawable);
     }
 
     public static Drawable createRadSelectorDrawable(int color, int topLeftRad, int topRightRad, int bottomRightRad, int bottomLeftRad) {
@@ -8917,6 +8948,8 @@ public class Theme {
             ((StatusDrawable) drawable).setColor(color);
         } else if (drawable instanceof MsgClockDrawable) {
             ((MsgClockDrawable) drawable).setColor(color);
+        } else if (drawable instanceof org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) {
+            ((org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) drawable).setColor(color);
         } else if (drawable instanceof ShapeDrawable) {
             ((ShapeDrawable) drawable).getPaint().setColor(color);
         } else if (drawable instanceof ScamDrawable) {
@@ -9064,7 +9097,11 @@ public class Theme {
             } else {
                 if (rippleDrawable.getNumberOfLayers() > 0) {
                     Drawable drawable1 = rippleDrawable.getDrawable(0);
-                    if (drawable1 instanceof ShapeDrawable) {
+                    if (drawable1 instanceof org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) {
+                        org.telegram.ui.liquidglass.LiquidGlassButtonDrawable glass = (org.telegram.ui.liquidglass.LiquidGlassButtonDrawable) drawable1;
+                        changed = glass.getColor() != color || changed;
+                        glass.setColor(color);
+                    } else if (drawable1 instanceof ShapeDrawable) {
                         changed = ((ShapeDrawable) drawable1).getPaint().getColor() != color || changed;
                         ((ShapeDrawable) drawable1).getPaint().setColor(color);
                     } else {

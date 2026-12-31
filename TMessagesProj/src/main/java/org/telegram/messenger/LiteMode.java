@@ -271,15 +271,16 @@ public class LiteMode {
             defaultValue = PRESET_LOW;
             batteryDefaultValue = BATTERY_LOW;
         } else if (SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_AVERAGE) {
-            defaultValue = PRESET_MEDIUM;
+            defaultValue = PRESET_MEDIUM | FLAG_LIQUID_GLASS;
             batteryDefaultValue = BATTERY_MEDIUM;
+        } else {
+            defaultValue |= FLAG_LIQUID_GLASS;
         }
 
         final SharedPreferences preferences = MessagesController.getGlobalMainSettings();
         if (!preferences.contains("lite_mode6")) {
             if (preferences.contains("lite_mode5")) {
-                defaultValue = preferences.getInt("lite_mode5", defaultValue);
-                defaultValue &=~ FLAG_LIQUID_GLASS;
+                defaultValue = preferences.getInt("lite_mode5", defaultValue) | FLAG_LIQUID_GLASS;
                 preferences.edit().putInt("lite_mode6", defaultValue).apply();
             } else if (preferences.contains("lite_mode4")) {
                 defaultValue = preferences.getInt("lite_mode4", defaultValue);

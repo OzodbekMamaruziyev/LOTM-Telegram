@@ -3,10 +3,37 @@
     android:height="90dp"
     android:viewportWidth="90"
     android:viewportHeight="90">
-  <path
-      android:pathData="M30.3652 44.5699C38.1874 41.1615 43.4013 38.9115 46.0124 37.8254C53.4624 34.7226 55.0096 34.1838 56.0179 34.1671C56.2402 34.1643 56.7374 34.2171 57.0596 34.4782C57.329 34.7004 57.404 34.9976 57.4402 35.206C57.4763 35.4143 57.5207 35.8921 57.4846 36.2643C57.0818 40.5088 55.3346 50.8143 54.4457 55.5699C54.0707 57.581 53.329 58.256 52.6124 58.3227C51.054 58.4643 49.8707 57.2921 48.3624 56.3004C46.0013 54.7532 44.6679 53.7865 42.3763 52.2754C39.7263 50.5282 41.4429 49.5699 42.954 48.0004C43.3485 47.5893 50.2124 41.3393 50.3457 40.7726C50.3624 40.7004 50.3763 40.4365 50.2207 40.2977C50.0624 40.1588 49.8318 40.206 49.6652 40.2449C49.429 40.2977 45.6568 42.7921 38.3485 47.731C37.279 48.4671 36.3068 48.8254 35.4402 48.806C34.4818 48.7865 32.6374 48.2643 31.2679 47.8171C29.5874 47.2726 28.5013 46.9893 28.6179 46.0615C28.679 45.5782 29.2624 45.081 30.3652 44.5699Z"
-      android:strokeWidth="1"
-      android:fillColor="#FFFFFF"
-      android:fillType="evenOdd"
-      android:strokeColor="#00000000"/>
+    <!-- Outer arcane crescent / moon ring -->
+    <path
+        android:pathData="M45,19 C30.6,19 19,30.6 19,45 C19,59.4 30.6,71 45,71 C53.8,71 61.6,66.6 66.3,59.9 C61.4,63.9 55.2,66.2 48.4,66.2 C33.5,66.2 21.5,54.2 21.5,39.3 C21.5,31.3 25,24.1 30.6,19.2 C25.9,21.5 45,19 45,19 Z"
+        android:fillColor="#FFFFFF" />
+    <!-- Subtle outer celestial circle -->
+    <path
+        android:pathData="M45,22 A23,23 0 1,1 44.99,22 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6"
+        android:fillColor="#00000000" />
+    <!-- The Fool's mystical eye outer contours -->
+    <path
+        android:pathData="M24,45 Q45,29 66,45 Q45,61 24,45 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <!-- Inner iris & arcane diamond star -->
+    <path
+        android:pathData="M45,36.5 A8.5,8.5 0 1,0 45.01,36.5 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.2"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M45,40.5 L47.2,43.8 L50.5,45 L47.2,46.2 L45,49.5 L42.8,46.2 L39.5,45 L42.8,43.8 Z"
+        android:fillColor="#FFFFFF" />
+    <!-- Cardinal Tarot stars -->
+    <path
+        android:pathData="M45,25 L46.2,28 L49,29 L46.2,30 L45,33 L43.8,30 L41,29 L43.8,28 Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M45,57 L46.2,60 L49,61 L46.2,62 L45,65 L43.8,62 L41,61 L43.8,60 Z"
+        android:fillColor="#FFFFFF" />
 </vector>

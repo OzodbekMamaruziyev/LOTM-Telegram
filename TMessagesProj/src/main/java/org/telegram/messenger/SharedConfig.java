@@ -1732,11 +1732,11 @@ public class SharedConfig {
     }
 
     public static boolean canBlurChat() {
-        return LiteMode.isBlurSupported() && (getDevicePerformanceClass() >= PERFORMANCE_CLASS_AVERAGE || BuildVars.DEBUG_PRIVATE_VERSION);
+        return LiteMode.isBlurSupported() && (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() || getDevicePerformanceClass() >= PERFORMANCE_CLASS_AVERAGE || BuildVars.DEBUG_PRIVATE_VERSION);
     }
 
     public static boolean chatBlurEnabled() {
-        return canBlurChat() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR);
+        return canBlurChat() && (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR));
     }
 
     public static class BackgroundActivityPrefs {

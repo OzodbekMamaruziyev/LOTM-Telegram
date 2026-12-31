@@ -350,6 +350,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         if (!(chatMessageCell != null && chatMessageCell.getTransitionParams().ignoreAlpha)) {
             holder.itemView.setAlpha(1);
         }
+        boolean didStartCustomTransition = false;
         if (activity != null && chatMessageCell != null && activity.animatingMessageObjects.contains(chatMessageCell.getMessageObject())) {
             activity.animatingMessageObjects.remove(chatMessageCell.getMessageObject());
             if (activity.getChatActivityEnterView().canShowMessageTransition()) {
@@ -357,18 +358,33 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                     if (Math.abs(view.getTranslationY()) < view.getMeasuredHeight() * 3f) {
                         VoiceMessageEnterTransition transition = new VoiceMessageEnterTransition(chatMessageCell, activity.getChatActivityEnterView(), recyclerListView, activity.messageEnterTransitionContainer, resourcesProvider);
                         transition.start();
+                        didStartCustomTransition = true;
                     }
                 } else {
                     if (SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW && Math.abs(view.getTranslationY()) < recyclerListView.getMeasuredHeight()) {
                         TextMessageEnterTransition transition = new TextMessageEnterTransition(chatMessageCell, activity, recyclerListView, activity.messageEnterTransitionContainer, resourcesProvider);
                         transition.start();
+                        didStartCustomTransition = true;
                     }
                 }
                 activity.getChatActivityEnterView().startMessageTransition();
             }
         }
-        animation.translationY(0).setDuration(getMoveDuration())
-                .setInterpolator(translationInterpolator)
+        final boolean springPop = !didStartCustomTransition
+                && chatMessageCell != null
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled();
+        if (springPop) {
+            final boolean isOut = chatMessageCell.getMessageObject() != null && chatMessageCell.getMessageObject().isOutOwner();
+            view.setPivotX(view.getMeasuredWidth() * (isOut ? 0.88f : 0.12f));
+            view.setPivotY(view.getMeasuredHeight() * 0.85f);
+            view.setScaleX(0.88f);
+            view.setScaleY(0.88f);
+            animation.scaleX(1f).scaleY(1f);
+        }
+        animation.translationY(0)
+                .setDuration(springPop ? 310L : getMoveDuration())
+                .setInterpolator(springPop ? CubicBezierInterpolator.EASE_OUT_BACK : translationInterpolator)
                 .setListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationStart(Animator animator) {
@@ -378,6 +394,8 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                     @Override
                     public void onAnimationCancel(Animator animator) {
                         view.setTranslationY(0);
+                        view.setScaleX(1f);
+                        view.setScaleY(1f);
                         if (view instanceof ChatMessageCell) {
                             ((ChatMessageCell) view).getTransitionParams().messageEntering = false;
                         }
@@ -385,6 +403,8 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
 
                     @Override
                     public void onAnimationEnd(Animator animator) {
+                        view.setScaleX(1f);
+                        view.setScaleY(1f);
                         if (view instanceof ChatMessageCell) {
                             ((ChatMessageCell) view).getTransitionParams().messageEntering = false;
                         }

@@ -192,10 +192,22 @@ public class ImageWithWavesView extends FrameLayout {
         public void draw(Canvas canvas, float cx, float cy, View parentView) {
             float scaleBlob = 0.8f + 0.4f * amplitude;
             if (showWaves || wavesEnter != 0) {
+                float easedEnter = CubicBezierInterpolator.DEFAULT.getInterpolation(this.wavesEnter);
+                org.telegram.ui.liquidglass.LiquidWaterVoiceRippleRenderer.drawVoiceRipples(
+                    canvas,
+                    cx,
+                    cy,
+                    Math.max(blobDrawable2.minRadius * 0.88f, AndroidUtilities.dp(36)),
+                    amplitude,
+                    amplitude,
+                    amplitude * 0.8f,
+                    0xFF68D2FF,
+                    easedEnter * (1f - muteToStaticProgress * 0.35f),
+                    true,
+                    AndroidUtilities.density
+                );
                 canvas.save();
-                float wavesEnter = CubicBezierInterpolator.DEFAULT.getInterpolation(this.wavesEnter);
-
-                canvas.scale(scaleBlob * wavesEnter, scaleBlob * wavesEnter, cx, cy);
+                canvas.scale(scaleBlob * easedEnter, scaleBlob * easedEnter, cx, cy);
 
                 blobDrawable.update(amplitude, 1f, muteToStaticProgress);
                 blobDrawable.draw(cx, cy, canvas, blobDrawable.paint);

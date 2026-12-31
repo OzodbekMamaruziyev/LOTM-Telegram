@@ -964,7 +964,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         prevButton.setLayerColor("Triangle 3", iconColor);
         prevButton.setLayerColor("Triangle 4", iconColor);
         prevButton.setLayerColor("Rectangle 4", iconColor);
-        ThemeBind.selectorBackground(prevButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        prevButton.setBackground(org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createCircle(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_player_button), 34)));
         bottomView.addView(prevButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
         prevButton.setContentDescription(LocaleController.getString(R.string.AccDescrPrevious));
 
@@ -973,7 +973,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playButton.setImageDrawable(playPauseDrawable = new PlayPauseDrawable(28));
         playPauseDrawable.setPause(!MediaController.getInstance().isMessagePaused(), false);
         ThemeBind.colorFilter(playButton, Theme.key_player_button, resourcesProvider, PorterDuff.Mode.MULTIPLY);
-        ThemeBind.selectorBackground(playButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(24)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        playButton.setBackground(org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createCircle(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_player_button), 52)));
         bottomView.addView(playButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
         playButton.setOnClickListener(v -> {
             if (MediaController.getInstance().isDownloadingCurrentMessage()) {
@@ -1084,7 +1084,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         nextButton.setLayerColor("Triangle 4", iconColor);
         nextButton.setLayerColor("Rectangle 4", iconColor);
         nextButton.setRotation(180f);
-        ThemeBind.selectorBackground(nextButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        nextButton.setBackground(org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createCircle(ColorUtils.setAlphaComponent(getThemedColor(Theme.key_player_button), 34)));
         bottomView.addView(nextButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
         nextButton.setContentDescription(LocaleController.getString(R.string.Next));
 
@@ -1461,6 +1461,34 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         containerView.addView(actionBar);
 
         blurredView = new FrameLayout(context) {
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                if (getVisibility() == View.VISIBLE && getAlpha() > 0.02f && bigAlbumConver != null && !MediaController.getInstance().isMessagePaused()) {
+                    float t = (SystemClock.uptimeMillis() % 60000L) / 1000f;
+                    float amp = (float) (0.34f + 0.24f * Math.sin(t * 4.4f) + 0.14f * Math.sin(t * 7.8f));
+                    float bigAmp = (float) (0.28f + 0.22f * Math.cos(t * 3.1f));
+                    float tinyAmp = (float) (0.24f + 0.18f * Math.sin(t * 10.6f));
+                    float cx = getWidth() * 0.5f;
+                    float cy = getHeight() * 0.5f;
+                    float baseR = Math.max(dp(56), Math.min(bigAlbumConver.getWidth(), bigAlbumConver.getHeight()) * 0.36f);
+                    org.telegram.ui.liquidglass.LiquidWaterVoiceRippleRenderer.drawVoiceRipples(
+                        canvas,
+                        cx,
+                        cy,
+                        baseR,
+                        Math.max(0.08f, Math.min(0.95f, amp)),
+                        Math.max(0.05f, Math.min(0.9f, bigAmp)),
+                        Math.max(0.05f, Math.min(0.85f, tinyAmp)),
+                        getThemedColor(Theme.key_player_buttonActive),
+                        Math.min(1f, getAlpha()),
+                        Theme.isCurrentThemeDark(),
+                        AndroidUtilities.density
+                    );
+                    invalidate();
+                }
+                super.dispatchDraw(canvas);
+            }
+
             @Override
             public boolean onTouchEvent(MotionEvent event) {
                 if (blurredView.getTag() != null) {

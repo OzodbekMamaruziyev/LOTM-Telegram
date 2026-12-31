@@ -1682,12 +1682,15 @@ public class ItemOptions {
         actionBarPopupWindow.setOutsideTouchable(true);
         actionBarPopupWindow.setFocusable(!dontFocus);
         actionBarPopupWindow.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        actionBarPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
         if (menuFollowsMovingScrim && allowMoveScrim) {
             // [NEWS-ADS] One motion with the card: no window animation and no unfolding of the menu (it bounced while the
             // card glided); followMovingScrim fades it in. Its close stays animated (re-enabled once shown).
             actionBarPopupWindow.setAnimationStyle(0);
             actionBarPopupWindow.setAnimationEnabled(false);
+        } else if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            actionBarPopupWindow.setAnimationStyle(0);
+        } else {
+            actionBarPopupWindow.setAnimationStyle(R.style.PopupContextAnimation);
         }
         if (allowShowingOnTopOfKeyboard) {
             actionBarPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
@@ -1836,7 +1839,7 @@ public class ItemOptions {
             setGapBackgroundColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), 0.06f));
             bindGapBackgroundColor(ThemeBind.multAlpha(Theme.key_actionBarDefaultSubmenuItem, 0.06f));
             final BlurredBackgroundColorProvider glassColors = menuGlassColors != null ? menuGlassColors : BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider);
-            final int glassRadius = menuGlassRadius > 0 ? menuGlassRadius : dp(menuGlassColors != null ? 22 : 12);
+            final int glassRadius = menuGlassRadius > 0 ? menuGlassRadius : dp(menuGlassColors != null || org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? 22 : 12);
             BlurredBackgroundDrawable bg = new BlurredBackgroundDrawableViewFactory(scrimBlur3SourceBitmap)
                 .create(layout, true)
                 .setColorProvider(glassColors)
@@ -1877,6 +1880,18 @@ public class ItemOptions {
             (int) (offsetX = (X + this.translateX)),
             (int) (offsetY = (Y + this.translateY))
         );
+        if (!(menuFollowsMovingScrim && allowMoveScrim) && org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            float normX = org.telegram.messenger.LocaleController.isRTL ? 0.08f : 0.92f;
+            float normY = above ? 0.94f : 0.06f;
+            if (scrimView != null && layout.getMeasuredWidth() > 0 && layout.getMeasuredHeight() > 0) {
+                float anchorCx = container.getX() + x + scrimViewBounds.width() * 0.5f;
+                normX = Utilities.clamp((anchorCx - offsetX) / layout.getMeasuredWidth(), 0.06f, 0.94f);
+                normY = (above || menuAboveScrim) ? 0.94f : 0.06f;
+            }
+            actionBarPopupWindow.setJellyAnchorView(scrimView);
+            actionBarPopupWindow.setJellyAnchorPivot(normX, normY);
+            actionBarPopupWindow.startLiquidBloomOpen();
+        }
         // [NEWS-ADS] Hidden from its first frame until the card settles.
         followMovingScrim(dimAnimator != null ? (float) dimAnimator.getAnimatedValue() : 1f, null);
         if (menuFollowsMovingScrim && allowMoveScrim) {

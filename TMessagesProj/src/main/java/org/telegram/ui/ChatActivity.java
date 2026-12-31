@@ -2614,7 +2614,7 @@ public class ChatActivity extends BaseFragment implements
             glassBackgroundDrawableFactoryFrosted = new BlurredBackgroundDrawableViewFactory(glassBackgroundSourceFrostedRenderNode);
             glassBackgroundDrawableFactoryFrosted.setLiquidGlassEffectAllowed(true);
 
-            if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
+            if (LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) || org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
                 glassBackgroundSourceRenderNode = new GlassSourceRenderNode(navbarContentSourceWallpaper);
                 glassBackgroundSourceRenderNode.setScrollableNoiseSuppressor(scrollableViewNoiseSuppressor, DownscaleScrollableNoiseSuppressor.DRAW_GLASS);
                 glassBackgroundSourceRenderNode.setUnderSource(navbarContentSourceWallpaper);
@@ -3667,7 +3667,7 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 final boolean isThemeLight = themeDelegate != null && !themeDelegate.isDark();
-                if (isThemeLight) {
+                if (isThemeLight && !org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
                     return ColorUtils.setAlphaComponent(super.getBackgroundColor(), 216);
                 }
                 return super.getBackgroundColor();
@@ -4977,6 +4977,40 @@ public class ChatActivity extends BaseFragment implements
                 float clearScale = slidingBeyondMax ? 0f : 1f - fillProgress;
 
                 boolean isDark = ColorUtils.calculateLuminance(getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.5f;
+                final boolean useLiquidReply = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled();
+                if (useLiquidReply && iconProgress > 0.02f) {
+                    if (progress < 0.96f && fillProgress < 0.15f) {
+                        org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                                canvas,
+                                getMeasuredWidth() + AndroidUtilities.dp(6),
+                                y,
+                                AndroidUtilities.dp(11) * iconProgress,
+                                x,
+                                y,
+                                AndroidUtilities.dp(16) * scale,
+                                AndroidUtilities.dp(64),
+                                chatActionBackgroundPaint.getColor(),
+                                isDark,
+                                AndroidUtilities.density,
+                                iconProgress * 0.95f
+                        );
+                    }
+                    final float stretchX = 1f + 0.14f * (1f - progress) * iconProgress;
+                    final float stretchY = 1f - 0.08f * (1f - progress) * iconProgress;
+                    canvas.save();
+                    canvas.scale(stretchX, stretchY, x, y);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(
+                            canvas,
+                            x,
+                            y,
+                            AndroidUtilities.dp(16) * scale,
+                            chatActionBackgroundPaint.getColor(),
+                            iconProgress * 0.92f,
+                            fillProgress > 0.5f
+                    );
+                    canvas.restore();
+                }
                 if (iconProgress != 0) {
                     AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (x + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f));
                     Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
@@ -5049,6 +5083,12 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 float outerRingProgress = slidingOuterRingProgress.getValue() / springMultiplier;
+                if (useLiquidReply && outerRingProgress > 0.01f && outerRingProgress < 0.98f) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                            canvas, x, y, AndroidUtilities.dp(34), outerRingProgress,
+                            getThemedColor(Theme.key_chats_actionBackground), isDark, iconProgress * 0.95f
+                    );
+                }
                 if (outerRingProgress != 0 && outerRingProgress != 1) {
                     float outScale = 1f + outerRingProgress;
 
@@ -5710,6 +5750,21 @@ public class ChatActivity extends BaseFragment implements
             }
 
 
+            private final org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay progressiveBlurOverlay =
+                    new org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay();
+
+            private void drawChatListRaw(Canvas c) {
+                drawChatBackgroundElements(c);
+                super.dispatchDraw(c);
+                drawChatForegroundElements(c);
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                super.onDetachedFromWindow();
+                progressiveBlurOverlay.discard();
+            }
+
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 drawLaterRoundProgressCell = null;
@@ -5731,6 +5786,28 @@ public class ChatActivity extends BaseFragment implements
                     super.dispatchDraw(canvas);
                     drawChatForegroundElements(canvas);
                     canvas.restoreToCount(restoreToCount);
+                } else if (!org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.isBlurCapturing()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getProgressiveEdgeBlurEnabled()) {
+                    final int h = getMeasuredHeight();
+                    final int topBandH = Math.min(h / 5, Math.max(dp(36), (int) chatListViewPaddingTop));
+                    final int botBandH = Math.min(h / 5, Math.max(dp(36), blurredViewBottomOffset + dp(6)));
+                    final int botStart = Math.max(topBandH, h - botBandH);
+                    progressiveBlurOverlay.drawWithProgressiveEdges(
+                            canvas,
+                            getMeasuredWidth(),
+                            h,
+                            0,
+                            topBandH,
+                            botStart,
+                            botBandH,
+                            Theme.isCurrentThemeDark(),
+                            AndroidUtilities.density,
+                            c -> {
+                                drawChatListRaw(c);
+                                return kotlin.Unit.INSTANCE;
+                            }
+                    );
                 } else {
                     drawChatBackgroundElements(canvas);
                     super.dispatchDraw(canvas);
@@ -14381,8 +14458,24 @@ public class ChatActivity extends BaseFragment implements
             }
             floatingDateView.setTag(1);
             floatingDateAnimation = new AnimatorSet();
-            floatingDateAnimation.setDuration(150);
-            floatingDateAnimation.playTogether(ObjectAnimator.ofFloat(floatingDateView, View.ALPHA, 1.0f));
+            final boolean morph = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled();
+            if (morph) {
+                floatingDateView.setScaleX(0.86f);
+                floatingDateView.setScaleY(0.86f);
+                floatingDateAnimation.setDuration(240);
+                floatingDateAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT_BACK);
+                floatingDateAnimation.playTogether(
+                        ObjectAnimator.ofFloat(floatingDateView, View.ALPHA, 1.0f),
+                        ObjectAnimator.ofFloat(floatingDateView, View.SCALE_X, 1.0f),
+                        ObjectAnimator.ofFloat(floatingDateView, View.SCALE_Y, 1.0f)
+                );
+            } else {
+                floatingDateView.setScaleX(1.0f);
+                floatingDateView.setScaleY(1.0f);
+                floatingDateAnimation.setDuration(150);
+                floatingDateAnimation.playTogether(ObjectAnimator.ofFloat(floatingDateView, View.ALPHA, 1.0f));
+            }
             floatingDateAnimation.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
@@ -14404,8 +14497,19 @@ public class ChatActivity extends BaseFragment implements
             floatingDateView.setTag(null);
             if (animated) {
                 floatingDateAnimation = new AnimatorSet();
-                floatingDateAnimation.setDuration(150);
-                floatingDateAnimation.playTogether(ObjectAnimator.ofFloat(floatingDateView, View.ALPHA, 0.0f));
+                final boolean morph = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled();
+                if (morph) {
+                    floatingDateAnimation.setDuration(180);
+                    floatingDateAnimation.playTogether(
+                            ObjectAnimator.ofFloat(floatingDateView, View.ALPHA, 0.0f),
+                            ObjectAnimator.ofFloat(floatingDateView, View.SCALE_X, 0.90f),
+                            ObjectAnimator.ofFloat(floatingDateView, View.SCALE_Y, 0.90f)
+                    );
+                } else {
+                    floatingDateAnimation.setDuration(150);
+                    floatingDateAnimation.playTogether(ObjectAnimator.ofFloat(floatingDateView, View.ALPHA, 0.0f));
+                }
                 floatingDateAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override
                     public void onAnimationEnd(Animator animation) {
@@ -14422,6 +14526,8 @@ public class ChatActivity extends BaseFragment implements
                     floatingDateAnimation = null;
                 }
                 floatingDateView.setAlpha(0.0f);
+                floatingDateView.setScaleX(1.0f);
+                floatingDateView.setScaleY(1.0f);
             }
             hideDateDelay = 500;
         }

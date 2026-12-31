@@ -629,8 +629,13 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     if ((fromX == 0 && fromY == 0) || progressToOpen == 1f) {
                         containerView.setAlpha(progressToOpen);
                         float scale = 0.75f + 0.1f * progressToOpen + 0.15f * dismissScaleProgress;
-                        containerView.setScaleX(scale);
-                        containerView.setScaleY(scale);
+                        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled() && progressToOpen < 1f) {
+                            containerView.setScaleX(scale * org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenEnterScaleX(progressToOpen));
+                            containerView.setScaleY(scale * org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.computeScreenEnterScaleY(progressToOpen));
+                        } else {
+                            containerView.setScaleX(scale);
+                            containerView.setScaleY(scale);
+                        }
                         containerView.setTranslationY(swipeToDismissOffset);
                         containerView.setTranslationX(swipeToDismissHorizontalOffset);
                         super.dispatchDraw(canvas);
@@ -876,6 +881,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
 
                 @Override
                 public boolean dispatchTouchEvent(MotionEvent ev) {
+                    org.telegram.ui.liquidglass.LiquidGlassTouchJellyDispatcher.onRootViewTouch(this, ev);
                     boolean swipeToReplyCancelled = false;
                     PeerStoriesView peerStoriesView = storiesViewPager.getCurrentPeerView();
                     if (peerStoriesView != null && peerStoriesView.checkTextSelectionEvent(ev)) {
@@ -2462,8 +2468,13 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         });
 
         openCloseAnimator.setStartDelay(40);
-        openCloseAnimator.setDuration(250);
-        openCloseAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            openCloseAnimator.setDuration(280);
+            openCloseAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        } else {
+            openCloseAnimator.setDuration(250);
+            openCloseAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        }
         openCloseAnimator.start();
 
         if (!doOnAnimationReadyRunnables.isEmpty()) {

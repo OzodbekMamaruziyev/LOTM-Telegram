@@ -1,0 +1,85 @@
+name: LOTM Release & Upstream Check
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      lotm_build:
+        description: 'LOTM build number (e.g. 15)'
+        required: true
+        type: string
+      release_notes:
+        description: 'Short changelog notes for users'
+        required: false
+        default: 'LOTM Telegram Liquid Glass update'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lotm-liquid-glass
+      - name: Compare local version with upstream Telegram-Android tags
+        run: |
+          CURRENT=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          LATEST=$(curl -fsSL https://api.github.com/repos/TelegramMessenger/Telegram-Android/tags \
+            | python3 -c 'import json,sys; tags=json.load(sys.stdin); print(tags[0]["name"] if tags else "unknown")')
+          echo "LOTM APP_VERSION_NAME=$CURRENT"
+          echo "Upstream latest tag=$LATEST"
+          if [ "$LATEST" != "unknown" ] && [ "$LATEST" != "release-${CURRENT}" ]; then
+            echo "::notice::New upstream Telegram-Android tag detected: $LATEST (current LOTM base: $CURRENT)"
+          else
+            echo "LOTM is aligned with upstream tag: $LATEST"
+          fi
+
+  build-and-release:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lotm-liquid-glass
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Validate Telegram API secrets
+        env:
+          LOTM_APP_ID: ${{ secrets.LOTM_APP_ID }}
+          LOTM_APP_HASH: ${{ secrets.LOTM_APP_HASH }}
+        run: |
+          if [ -z "$LOTM_APP_ID" ] || [ -z "$LOTM_APP_HASH" ]; then
+            echo "::error::Missing repository secrets LOTM_APP_ID / LOTM_APP_HASH. Add them under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          printf "LOTM_APP_ID=%s\nLOTM_APP_HASH=%s\n" "$LOTM_APP_ID" "$LOTM_APP_HASH" > local.properties
+      - name: Build arm64-v8a standalone APK & run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew :TMessagesProj:testDebugUnitTest :TMessagesProj_AppStandalone:assembleAfatStandalone \
+            -PtargetAbis=arm64-v8a \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" --max-workers=2
+      - name: Publish GitHub Release for in-app LOTM auto-updater
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOTM_BUILD: ${{ inputs.lotm_build }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          VER_NAME=$(grep '^APP_VERSION_NAME=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          BASE_CODE=$(grep '^APP_VERSION_CODE=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          FULL_CODE="${BASE_CODE}9"
+          TAG="v${VER_NAME}-lotm-v${LOTM_BUILD}"
+          APK_OUT="LOTM-v${VER_NAME}-arm64-lotm-v${LOTM_BUILD}.apk"
+          cp TMessagesProj_AppStandalone/build/outputs/apk/afat/standalone/app.apk "$APK_OUT"
+          BODY=$(printf "versionCode: %s\nlotm-build: %s\n\n%s\n" "$FULL_CODE" "$LOTM_BUILD" "$RELEASE_NOTES")
+          gh release create "$TAG" "$APK_OUT" \
+            --target lotm-liquid-glass \
+            --title "LOTM Telegram v${VER_NAME} (v${LOTM_BUILD})" \
+            --notes "$BODY"

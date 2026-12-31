@@ -94,6 +94,9 @@
 -keep class ru.noties.jlatexmath.** { *; }
 -dontwarn org.scilab.forge.jlatexmath.**
 
+# Liquid Glass Jetpack Compose UI & AGSL shader bridge
+-keep class org.telegram.ui.liquidglass.** { *; }
+
 # Use -keep to explicitly keep any other classes shrinking would remove
 #-dontoptimize
 #-dontobfuscate

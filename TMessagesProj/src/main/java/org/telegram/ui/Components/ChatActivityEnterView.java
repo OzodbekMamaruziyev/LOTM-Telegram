@@ -1773,6 +1773,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         private final float[] radiiLeft = new float[8], radiiRight = new float[8];
 
         private AnimatedFloat hidePauseT = new AnimatedFloat(this, 0, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
+        private boolean prevSnapLocked;
+        private long lockSnapRippleMs;
 
         @Override
         protected void onDraw(Canvas canvas) {
@@ -1960,6 +1962,53 @@ public class ChatActivityEnterView extends FrameLayout implements
 
             rectF.set(cx - dpf2(18), lockY + dy, cx + dpf2(18), lockY + dy + lockSize);
 
+            if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()
+                    && !canceledByGesture && transformToSeekbar == 0 && recordCircle != null) {
+                if (!sendButtonVisible && recordingAudioVideo && slideToCancelLockProgress > 0.05f) {
+                    final float rawOrbY = recordCircle.getY() + recordCircle.drawingCy - getY();
+                    final float orbY = Math.max(rectF.bottom + dpf2(8), rawOrbY);
+                    final float orbR = Math.max(dpf2(22), recordCircle.drawingCircleRadius * 0.72f);
+                    final float bridgeAlpha = s * Math.max(0f, 1f - Math.min(1f, snapAnimationProgress));
+                    if (bridgeAlpha > 0.02f) {
+                        org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                                canvas,
+                                cx,
+                                rectF.bottom - dpf2(18),
+                                dpf2(18),
+                                cx,
+                                orbY,
+                                orbR,
+                                dp(104),
+                                getThemedColor(Theme.key_chat_messagePanelVoiceBackground),
+                                Theme.isCurrentThemeDark(),
+                                AndroidUtilities.density,
+                                bridgeAlpha
+                        );
+                    }
+                }
+                final boolean isLockedNow = snapAnimationProgress > 0.08f;
+                if (isLockedNow && !prevSnapLocked) {
+                    lockSnapRippleMs = SystemClock.uptimeMillis();
+                }
+                prevSnapLocked = isLockedNow;
+                if (lockSnapRippleMs > 0L) {
+                    final float rp = org.telegram.ui.liquidglass.LiquidGlassPaintHelper.computeRippleProgress(
+                            SystemClock.uptimeMillis() - lockSnapRippleMs, 460L
+                    );
+                    if (rp < 1f) {
+                        org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                                canvas, cx, rectF.centerY(), dp(42), rp,
+                                getThemedColor(Theme.key_chat_messagePanelVoiceBackground),
+                                Theme.isCurrentThemeDark(), s
+                        );
+                        invalidate();
+                    } else {
+                        lockSnapRippleMs = 0L;
+                    }
+                }
+            }
+
             if (useGlassDesign) { // [DICTATION] floating-pill style that reads over light bubbles too
                 drawFloatPill(canvas, rectF, dpf2(18), 0, 0, 0, 1f);
             } else if (lockBackgroundDrawable != null){
@@ -1976,6 +2025,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 lockShadowDrawable.draw(canvas);
                 canvas.drawRoundRect(rectF, dpf2(18), dpf2(18), lockBackgroundPaint);
             }
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                canvas, rectF, dpf2(18), Theme.isCurrentThemeDark(), 1f, false
+            );
 
 
             pauseRect.set(rectF);
@@ -3370,6 +3422,23 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (Math.abs((voiceLiveMenuOpen ? 1f : 0f) - liveHoldK) > 0.01f) invalidate();
                 if (!voiceEnterTransitionInProgress && liveHoldK < 0.99f) {
                     float enter = CubicBezierInterpolator.EASE_OUT.getInterpolation(wavesEnterAnimation) * (1f - liveHoldK);
+                    float rippleAlpha = dictWaveK * (1f - progressToSeekbarStep1) * slideToCancelProgress1 * enter;
+                    if (rippleAlpha > 0.01f) {
+                        org.telegram.ui.liquidglass.LiquidWaterVoiceRippleRenderer.drawVoiceRipples(
+                            canvas,
+                            cx + slideDelta,
+                            cy,
+                            Math.max(radius, circleRadius * 0.85f),
+                            amplitude,
+                            bigWaveDrawable.amplitude,
+                            tinyWaveDrawable.amplitude,
+                            paint.getColor(),
+                            rippleAlpha,
+                            Theme.isCurrentThemeDark(),
+                            AndroidUtilities.density
+                        );
+                        invalidate();
+                    }
                     int waveSave = canvas.save();
                     float s = dictWaveK * scale * (1f - progressToSeekbarStep1) * slideToCancelProgress1 * enter * (BlobDrawable.SCALE_BIG_MIN + 1.4f * bigWaveDrawable.amplitude);
                     canvas.scale(s, s, cx + slideDelta, cy);
@@ -3435,10 +3504,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 audioTimelineView.drawIn(canvas, rectF, progressToSeekbarStep3);
                             }
                         } else {
-                            canvas.drawCircle(cx + slideDelta, cy, radius * (1f - progressToSeekbarStep3), paint);
+                            org.telegram.ui.liquidglass.LiquidWaterVoiceRippleRenderer.drawLiquidGlassVoiceOrb(
+                                canvas, cx + slideDelta, cy, radius * (1f - progressToSeekbarStep3), paint.getColor(), amplitude, paint.getAlpha() / 255f
+                            );
                         }
                     } else {
-                        canvas.drawCircle(cx + slideDelta, cy, radius, paint);
+                        org.telegram.ui.liquidglass.LiquidWaterVoiceRippleRenderer.drawLiquidGlassVoiceOrb(
+                            canvas, cx + slideDelta, cy, radius, paint.getColor(), amplitude, paint.getAlpha() / 255f
+                        );
                     }
                     if (!dropMode) { // [DICTATION] the drop draws its own icon on the moving circle
                         final int iconSave = canvas.save();
@@ -3475,7 +3548,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
 
             if (scale != 1f) {
-                canvas.drawCircle(cx + slideDelta, cy, radius, paint);
+                org.telegram.ui.liquidglass.LiquidWaterVoiceRippleRenderer.drawLiquidGlassVoiceOrb(
+                    canvas, cx + slideDelta, cy, radius, paint.getColor(), amplitude, paint.getAlpha() / 255f
+                );
                 float a = (canceledByGesture ? (1f - slideToCancelProgress) : 1);
                 final int iconSave = canvas.save();
                 canvas.translate(slideDelta, 0);
@@ -4041,6 +4116,22 @@ public class ChatActivityEnterView extends FrameLayout implements
                     return true;
                 }
                 return super.drawChild(canvas, child, drawingTime);
+            }
+
+            @Override
+            protected void dispatchDraw(Canvas canvas) {
+                super.dispatchDraw(canvas);
+                if (getWidth() > dp(24) && getHeight() > dp(24)) {
+                    AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas,
+                        AndroidUtilities.rectTmp,
+                        dp(22),
+                        Theme.isCurrentThemeDark(),
+                        0.48f,
+                        false
+                    );
+                }
             }
         };
         frameLayout.setClipChildren(false);
@@ -7406,8 +7497,13 @@ public class ChatActivityEnterView extends FrameLayout implements
                         sendButton.invalidate();
                     }
                 };
-                sendPopupWindow.setAnimationEnabled(false);
-                sendPopupWindow.setAnimationStyle(R.style.PopupContextAnimation2);
+                if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                    sendPopupWindow.setAnimationEnabled(true);
+                    sendPopupWindow.setAnimationStyle(0);
+                } else {
+                    sendPopupWindow.setAnimationEnabled(false);
+                    sendPopupWindow.setAnimationStyle(R.style.PopupContextAnimation2);
+                }
                 sendPopupWindow.setOutsideTouchable(true);
                 sendPopupWindow.setClippingEnabled(true);
                 sendPopupWindow.setInputMethodMode(ActionBarPopupWindow.INPUT_METHOD_NOT_NEEDED);
@@ -7440,6 +7536,10 @@ public class ChatActivityEnterView extends FrameLayout implements
                 y = location[1] + view.getMeasuredHeight();
             } else {
                 y = location[1] - sendPopupLayout.getMeasuredHeight() - dp(2);
+            }
+            if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+                sendPopupWindow.setJellyAnchorView(view);
+                sendPopupWindow.setJellyAnchorPivot(0.92f, y < location[1] ? 0.94f : 0.06f);
             }
             sendPopupWindow.showAtLocation(view, Gravity.LEFT | Gravity.TOP, location[0] + view.getMeasuredWidth() - sendPopupLayout.getMeasuredWidth() + dp(8), y);
             sendPopupWindow.dimBehind();
@@ -20141,7 +20241,15 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
             // user 11-25: no halo around the send button while Always-AI rewrites (aiFx.drawGlow)
             if (isNewDesignSendButton) {
-                canvas.drawRoundRect(backgroundRect, dp(RADIUS), dp(RADIUS), backgroundPaint);
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassRoundRect(
+                    canvas,
+                    backgroundRect,
+                    dp(RADIUS),
+                    backgroundPaint.getColor(),
+                    backgroundPaint.getAlpha() / 255f,
+                    isPressed(),
+                    true
+                );
             }
             if (aiFxOn) aiFx.drawUnder(canvas, backgroundRect, backgroundPaint.getColor());
 

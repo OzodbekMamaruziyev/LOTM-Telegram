@@ -294,6 +294,8 @@ public class ApplicationLoader extends Application {
         applicationLoaderInstance = this;
         try {
             applicationContext = getApplicationContext();
+            BuildVars.loadCustomApiCredentials(applicationContext);
+            org.telegram.ui.liquidglass.LiquidGlassPreferences.init(applicationContext);
         } catch (Throwable ignore) {
 
         }
@@ -303,6 +305,11 @@ public class ApplicationLoader extends Application {
         // The widget engine's isolated process has no files, network or accounts: none of the client starts there.
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
             return;
+        }
+        try {
+            org.telegram.ui.liquidglass.LiquidGlassGyroController.init(this);
+        } catch (Throwable ignore) {
+
         }
 
         // AndroidUtilities must be initialized before FileLog

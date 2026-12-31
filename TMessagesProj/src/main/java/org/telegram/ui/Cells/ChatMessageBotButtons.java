@@ -414,6 +414,14 @@ class ChatMessageBotButtons {
             if (button.draw(canvas, cell.rect, drawProgress, cell.hasInvoicePreview && cell.hasInvoicePrice, cell.isCompactLayout(), cell.resourcesProvider)) {
                 invalidate = true;
             }
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                canvas,
+                cell.rect,
+                dp(cell.isCompactLayout() ? 10 : 12),
+                Theme.isCurrentThemeDark(),
+                alpha / 255f,
+                s < 0.98f
+            );
         }
         canvas.restore();
 

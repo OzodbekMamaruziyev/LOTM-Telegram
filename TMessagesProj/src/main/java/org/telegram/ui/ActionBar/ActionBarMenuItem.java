@@ -499,7 +499,7 @@ public class ActionBarMenuItem extends FrameLayout {
         if (subMenuFactory != null) {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
-                    .setRadius(dp(12))
+                    .setRadius(org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? dp(22) : dp(12))
                     .setPadding(dp(8)));
         }
 
@@ -839,7 +839,7 @@ public class ActionBarMenuItem extends FrameLayout {
         if (popupLayout != null && subMenuFactory != null) {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
-                    .setRadius(dp(12))
+                    .setRadius(org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? dp(22) : dp(12))
                     .setPadding(dp(8)));
         }
     }
@@ -988,7 +988,7 @@ public class ActionBarMenuItem extends FrameLayout {
                 if (subMenuFactory != null) {
                     frameLayout.setBackground(subMenuFactory.create(popupLayout, true)
                         .setColorProvider(subMenuProvider)
-                        .setRadius(dp(12))
+                        .setRadius(org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? dp(22) : dp(12))
                         .setPadding(dp(8))
                         .setHasPadding(true));
                 } else {
@@ -1011,7 +1011,7 @@ public class ActionBarMenuItem extends FrameLayout {
         }
 
         popupWindow = new ActionBarPopupWindow(container, LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT);
-        if (animationEnabled) {
+        if (animationEnabled || org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
             popupWindow.setAnimationStyle(0);
         } else {
             popupWindow.setAnimationStyle(R.style.PopupAnimation);
@@ -2140,6 +2140,12 @@ public class ActionBarMenuItem extends FrameLayout {
                     popupWindow.update(this, getMeasuredWidth() - popupWindow.getContentView().getMeasuredWidth() + additionalXOffset + xOffset, offsetY, -1, -1);
                 }
             }
+        }
+        if (popupWindow != null && popupLayout != null) {
+            float ax = (subMenuOpenSide == 1) ? 0.06f : 0.94f;
+            float ay = popupLayout.shownFromBottom ? 0.94f : 0.04f;
+            popupWindow.setJellyAnchorView(fromView);
+            popupWindow.setJellyAnchorPivot(ax, ay);
         }
     }
 

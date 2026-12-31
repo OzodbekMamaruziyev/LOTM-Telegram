@@ -31,6 +31,7 @@ public class LiquidGlassEffect {
         this.node = node;
         final String code = AndroidUtilities.readRes(R.raw.liquid_glass_shader);
         shader = plainShader = new RuntimeShader(code);
+        shader.setFloatUniform("light_dir", 0f, -1f);
         node.setRenderEffect(effect = RenderEffect.createRuntimeShaderEffect(shader, "img"));
     }
 
@@ -44,6 +45,7 @@ public class LiquidGlassEffect {
     private float intensity;
     private float index;
     private int foregroundColor;
+    private float lightDirX = 0f, lightDirY = -1f;
 
     private float arrowHeight, arrowTipRadius, arrowFilletRadius, arrowStripe;
     private float arrowAxisX, arrowAxisY, arrowDirX, arrowDirY;
@@ -102,6 +104,8 @@ public class LiquidGlassEffect {
             radiusRightBottom = height * (1.0f - a);
         }
 
+        final float lx = Math.round(org.telegram.ui.liquidglass.LiquidGlassGyroController.lightDirX() * 32f) / 32f;
+        final float ly = Math.round(org.telegram.ui.liquidglass.LiquidGlassGyroController.lightDirY() * 32f) / 32f;
         if (
             this.downsample != downsample ||
             Math.abs(this.width - width) > 0.1f ||
@@ -113,6 +117,8 @@ public class LiquidGlassEffect {
             Math.abs(this.thickness - thickness) > 0.1f ||
             Math.abs(this.intensity - intensity) > 0.1f ||
             Math.abs(this.index - index) > 0.1f ||
+            Math.abs(this.lightDirX - lx) > 0.025f ||
+            Math.abs(this.lightDirY - ly) > 0.025f ||
             this.foregroundColor != foregroundColor ||
             arrowChanged
         ) {
@@ -120,12 +126,15 @@ public class LiquidGlassEffect {
             if (arrowHeight > 0) {
                 if (arrowShader == null) {
                     arrowShader = new RuntimeShader(AndroidUtilities.readRes(R.raw.liquid_glass_arrow_shader));
+                    arrowShader.setFloatUniform("light_dir", lx, ly);
                 }
                 shader = arrowShader;
             } else {
                 shader = plainShader;
             }
             this.foregroundColor = foregroundColor;
+            this.lightDirX = lx;
+            this.lightDirY = ly;
 
             final float a = Color.alpha(foregroundColor) / 255f;
             final float r = Color.red(foregroundColor) / 255f * a;
@@ -148,6 +157,7 @@ public class LiquidGlassEffect {
             shader.setFloatUniform("refract_intensity", this.intensity = intensity);
             shader.setFloatUniform("refract_index", this.index = index);
             shader.setFloatUniform("foreground_color_premultiplied", r, g, b, a);
+            shader.setFloatUniform("light_dir", lx, ly);
             if (shader == arrowShader) {
                 shader.setFloatUniform("arrow", arrowHeight * scale, arrowTipRadius * scale, arrowFilletRadius * scale, arrowStripe * scale);
                 shader.setFloatUniform("arrow_axis", arrowAxisX * scale, arrowAxisY * scale, arrowDirX, arrowDirY);

@@ -190,6 +190,17 @@ public class RadioButton extends View {
             }
         }
         canvas.restore();
+        if (progress > 0.25f) {
+            org.telegram.messenger.AndroidUtilities.rectTmp.set(
+                getMeasuredWidth() / 2f - rad,
+                getMeasuredHeight() / 2f - rad,
+                getMeasuredWidth() / 2f + rad,
+                getMeasuredHeight() / 2f + rad
+            );
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                canvas, org.telegram.messenger.AndroidUtilities.rectTmp, rad, false, progress * 0.65f, false
+            );
+        }
         if (icon != null) {
             final int finalIconColor = ColorUtils.blendARGB(color, checkedColor, Utilities.clamp(progress, 1, 0));
             if (iconColor != finalIconColor) {

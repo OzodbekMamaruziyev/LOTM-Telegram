@@ -794,6 +794,69 @@ public class Bulletin {
         protected Bulletin bulletin;
         Drawable background;
         public boolean top;
+        android.animation.ValueAnimator liquidBloomAnimator;
+
+        static void startLiquidBloomJelly(@NonNull Layout layout, boolean entering) {
+            if (layout.liquidBloomAnimator != null) {
+                layout.liquidBloomAnimator.cancel();
+                layout.liquidBloomAnimator = null;
+            }
+            layout.setScaleX(1f);
+            layout.setScaleY(1f);
+            if (!org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()
+                    || org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(layout.getContext())) {
+                return;
+            }
+            final float dur = entering
+                    ? org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.BULLETIN_ENTER_MS
+                    : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.BULLETIN_EXIT_MS;
+            final float baseAlpha = entering ? 1f : layout.getAlpha();
+            final android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofFloat(0f, dur);
+            layout.liquidBloomAnimator = anim;
+            anim.setDuration((long) dur);
+            anim.setInterpolator(new android.view.animation.LinearInterpolator());
+            anim.addUpdateListener(a -> {
+                final float elapsedMs = (float) a.getAnimatedValue();
+                final org.telegram.ui.liquidglass.MenuBloomFrame frame = entering
+                        ? org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeBulletinEnterFrame(elapsedMs, false)
+                        : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeBulletinExitFrame(elapsedMs, false);
+                final int w = layout.getMeasuredWidth();
+                final int h = layout.getMeasuredHeight();
+                if (w > 0 && h > 0) {
+                    layout.setPivotX(w * 0.5f);
+                    layout.setPivotY(layout.top ? 0f : h);
+                }
+                layout.setScaleX(frame.getScaleX());
+                layout.setScaleY(frame.getScaleY());
+                layout.setAlpha(entering ? frame.getAlpha() : (baseAlpha * frame.getAlpha()));
+            });
+            anim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (layout.liquidBloomAnimator == anim) {
+                        layout.liquidBloomAnimator = null;
+                    }
+                    layout.setScaleX(1f);
+                    layout.setScaleY(1f);
+                    if (entering) {
+                        layout.setAlpha(1f);
+                    }
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    if (layout.liquidBloomAnimator == anim) {
+                        layout.liquidBloomAnimator = null;
+                    }
+                    layout.setScaleX(1f);
+                    layout.setScaleY(1f);
+                    if (entering) {
+                        layout.setAlpha(1f);
+                    }
+                }
+            });
+            anim.start();
+        }
 
         public boolean isTransitionRunning() {
             return transitionRunningEnter || transitionRunningExit;
@@ -1000,6 +1063,10 @@ public class Bulletin {
 
         @CallSuper
         protected void onDetach() {
+            if (liquidBloomAnimator != null) {
+                liquidBloomAnimator.cancel();
+                liquidBloomAnimator = null;
+            }
             this.bulletin = null;
             removeGlassBackground();
             for (int i = 0, size = callbacks.size(); i < size; i++) {
@@ -1139,6 +1206,7 @@ public class Bulletin {
                 if (onUpdate != null) {
                     onUpdate.accept(layout.getTranslationY());
                 }
+                Layout.startLiquidBloomJelly(layout, true);
                 final ObjectAnimator animator = ObjectAnimator.ofFloat(layout, IN_OUT_OFFSET_Y2, 0);
                 animator.setDuration(duration);
                 animator.setInterpolator(Easings.easeOutQuad);
@@ -1167,6 +1235,7 @@ public class Bulletin {
 
             @Override
             public void animateExit(@NonNull Layout layout, @Nullable Runnable startAction, @Nullable Runnable endAction, @Nullable Consumer<Float> onUpdate, int bottomOffset) {
+                Layout.startLiquidBloomJelly(layout, false);
                 final ObjectAnimator animator = ObjectAnimator.ofFloat(layout, IN_OUT_OFFSET_Y2, layout.getHeight());
                 animator.setDuration(175);
                 animator.setInterpolator(Easings.easeInQuad);
@@ -1205,6 +1274,7 @@ public class Bulletin {
                 if (onUpdate != null) {
                     onUpdate.accept(layout.getTranslationY());
                 }
+                Layout.startLiquidBloomJelly(layout, true);
                 final SpringAnimation springAnimation = new SpringAnimation(layout, IN_OUT_OFFSET_Y, 0);
                 springAnimation.getSpring().setDampingRatio(DAMPING_RATIO);
                 springAnimation.getSpring().setStiffness(STIFFNESS);
@@ -1227,6 +1297,7 @@ public class Bulletin {
 
             @Override
             public void animateExit(@NonNull Layout layout, @Nullable Runnable startAction, @Nullable Runnable endAction, @Nullable Consumer<Float> onUpdate, int bottomOffset) {
+                Layout.startLiquidBloomJelly(layout, false);
                 final SpringAnimation springAnimation = new SpringAnimation(layout, IN_OUT_OFFSET_Y, layout.getHeight());
                 springAnimation.getSpring().setDampingRatio(DAMPING_RATIO);
                 springAnimation.getSpring().setStiffness(STIFFNESS);
@@ -1309,6 +1380,8 @@ public class Bulletin {
                     canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), alpha, Canvas.ALL_SAVE_FLAG);
                 }
                 background.draw(canvas);
+                AndroidUtilities.rectTmp.set(background.getBounds());
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, AndroidUtilities.rectTmp, dp(12), true, 0.85f, false);
                 super.dispatchDraw(canvas);
                 if (clip) {
                     if (clipPaint == null) {
@@ -1337,6 +1410,8 @@ public class Bulletin {
                 invalidate();
             } else {
                 background.draw(canvas);
+                AndroidUtilities.rectTmp.set(background.getBounds());
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, AndroidUtilities.rectTmp, dp(12), true, (alpha / 255f) * 0.85f, false);
                 super.dispatchDraw(canvas);
             }
         }

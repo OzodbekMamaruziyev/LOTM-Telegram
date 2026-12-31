@@ -36,7 +36,7 @@ public class DownscaleScrollableNoiseSuppressor {
     }
 
     public DownscaleScrollableNoiseSuppressor(boolean simple, boolean allowNoiseSuppress) {
-        isLiquidGlassEnabled = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
+        isLiquidGlassEnabled = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) || org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
         simpleMode = simple;
         k = isLiquidGlassEnabled || allowNoiseSuppress ? 1 : 8; // 1
 
@@ -394,7 +394,8 @@ public class DownscaleScrollableNoiseSuppressor {
             capture.captureCalculateHash(builder, tmpRectF);
             final long hash = builder.get();
 
-            if (!builder.isUnsupported() && sourcePart.lastHash == hash && sourcePart.renderNode.hasDisplayList()) {
+            final boolean blurChanged = sourcePart.syncGlassBlurEffect();
+            if (!blurChanged && !builder.isUnsupported() && sourcePart.lastHash == hash && sourcePart.renderNode.hasDisplayList()) {
                 continue;
             }
 
@@ -423,19 +424,19 @@ public class DownscaleScrollableNoiseSuppressor {
         final @Nullable DownscaledRenderNode renderNodesForGlass;
         final Rect position = new Rect();
         long lastHash;
+        int lastPrefsRevision = -1;
 
         private SourcePart() {
             if (isLiquidGlassEnabled) {
                 if (simpleMode) {
                     renderNodesForGlass = new DownscaledRenderNode("glass", 0, true);
-                    renderNodesForGlass.setScale(4, 4);
-                    renderNodesForGlass.setPrimaryEffectBlur(dpf2(6f), RenderNodeEffects.getSaturationX3RenderEffect());
+                    renderNodesForGlass.setScale(2, 2);
                 } else {
                     renderNodesForGlass = new DownscaledRenderNode("glass", 1, true);
-                    renderNodesForGlass.setScale(4, 4);
-                    renderNodesForGlass.setPrimaryEffectBlur(dpf2(6f));
-                    renderNodesForGlass.setSecondaryEffect(0, RenderNodeEffects.getSaturationX3RenderEffect());
+                    renderNodesForGlass.setScale(2, 2);
+                    renderNodesForGlass.setSecondaryEffect(0, RenderNodeEffects.getSaturationX2RenderEffect());
                 }
+                syncGlassBlurEffect();
                 renderNodesForBlur = new DownscaledRenderNode("blur", 0);
                 renderNodesForBlur.setScale(8, 8);
                 renderNodesForBlur.setPrimaryEffectBlur(dpf2(40 - 1.66f));
@@ -451,6 +452,29 @@ public class DownscaleScrollableNoiseSuppressor {
                 renderNodesForBlur.setSecondaryEffect(0, RenderNodeEffects.getSaturationX3RenderEffect());
                 renderNodesForGlass = null;
             }
+        }
+
+        boolean syncGlassBlurEffect() {
+            if (renderNodesForGlass == null) return false;
+            final int rev = org.telegram.ui.liquidglass.LiquidGlassPreferences.currentRevision();
+            if (lastPrefsRevision == rev) return false;
+            lastPrefsRevision = rev;
+            final float glassBlurPx = dpf2(org.telegram.ui.liquidglass.LiquidGlassPreferences.liveGlassBlurDp());
+            if (simpleMode) {
+                if (glassBlurPx > 0.5f) {
+                    renderNodesForGlass.setPrimaryEffectBlur(glassBlurPx, RenderNodeEffects.getSaturationX2RenderEffect());
+                } else {
+                    renderNodesForGlass.setPrimaryEffect(RenderNodeEffects.getSaturationX2RenderEffect());
+                }
+            } else {
+                if (glassBlurPx > 0.5f) {
+                    renderNodesForGlass.setPrimaryEffectBlur(glassBlurPx);
+                } else {
+                    renderNodesForGlass.setPrimaryEffect(null);
+                }
+            }
+            renderNodesForGlass.lastHash = 0;
+            return true;
         }
 
 

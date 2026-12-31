@@ -3932,6 +3932,22 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 canvas.drawPath(backgroundPath, dimPaint);
                 dimPaint.setAlpha(wasAlpha);
             }
+            if (!backgroundPath.isEmpty()) {
+                backgroundPath.computeBounds(AndroidUtilities.rectTmp, true);
+                final float bh = AndroidUtilities.rectTmp.height();
+                final float bw = AndroidUtilities.rectTmp.width();
+                if (bh >= dp(12) && bh <= dp(34) && bw > dp(24)) {
+                    final float glassAlpha = (fromParent ? getAlpha() : 1f) * (isFloating() ? floatingAlpha : 1f);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas,
+                        AndroidUtilities.rectTmp,
+                        bh * 0.5f,
+                        Theme.isCurrentThemeDark(),
+                        glassAlpha * (isFloating() ? 0.96f : 0.82f),
+                        false
+                    );
+                }
+            }
         }
 
         if (hasWalletActionLayout()) {

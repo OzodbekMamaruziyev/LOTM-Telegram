@@ -632,14 +632,17 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             .setColorProvider(backgroundColorProvider)
             .setRadius(dp(24))
             .setPadding(dp(8));
+        this.blurredBackgroundDrawable.setLiquidGlassEffectAllowed();
         this.blurredBackgroundDrawable1 = backgroundFactory.create(this, true)
             .setColorProvider(backgroundColorProvider)
             .setRadius(dp(8))
             .setPadding(dp(8));
+        this.blurredBackgroundDrawable1.setLiquidGlassEffectAllowed();
         this.blurredBackgroundDrawable2 = backgroundFactory.create(this, true)
             .setColorProvider(backgroundColorProvider)
             .setRadius(dp(4))
             .setPadding(dp(8));
+        this.blurredBackgroundDrawable2.setLiquidGlassEffectAllowed();
     }
 
 
@@ -1527,8 +1530,44 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         setTransitionProgress(0);
         setAlpha(1f);
         notificationsLocker.lock();
+        final boolean jellyEnabled = org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled();
         ObjectAnimator animator;
-        if (allowSmoothEnterTransition()) {
+        if (jellyEnabled) {
+            final boolean reducedMotion = org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.isReducedMotion(getContext());
+            final float dur = reducedMotion
+                    ? org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.REDUCED_MOTION_DURATION_MS
+                    : org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.REACTIONS_ENTER_MS;
+            animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration((long) dur);
+            animator.setInterpolator(new OvershootInterpolator(0.85f));
+            ValueAnimator jellyAnim = ValueAnimator.ofFloat(0f, dur).setDuration((long) dur);
+            jellyAnim.setInterpolator(new android.view.animation.LinearInterpolator());
+            jellyAnim.addUpdateListener(a -> {
+                org.telegram.ui.liquidglass.MenuBloomFrame frame =
+                        org.telegram.ui.liquidglass.LiquidGlassMenuBloomPhysics.computeReactionsBloomFrame(
+                                (float) a.getAnimatedValue(), reducedMotion
+                        );
+                final int w = getMeasuredWidth();
+                final int h = getMeasuredHeight();
+                if (w > 0 && h > 0) {
+                    setPivotX(w * 0.5f);
+                    setPivotY(h * 0.5f);
+                }
+                setScaleX(frame.getScaleX());
+                setScaleY(frame.getScaleY());
+            });
+            jellyAnim.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(ReactionsContainerLayout.this);
+                }
+
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.resetViewScale(ReactionsContainerLayout.this);
+                }
+            });
+            jellyAnim.start();
+        } else if (allowSmoothEnterTransition()) {
             animator = ObjectAnimator.ofFloat(this, ReactionsContainerLayout.TRANSITION_PROGRESS_VALUE, 0f, 1f).setDuration(250);
             animator.setInterpolator(new OvershootInterpolator(0.5f));
         } else {

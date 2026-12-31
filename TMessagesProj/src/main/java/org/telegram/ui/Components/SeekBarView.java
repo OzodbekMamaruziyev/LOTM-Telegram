@@ -539,11 +539,17 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             final float oldCircleProgress = 1f - Easings.easeInQuad.getInterpolation(Math.min(1f, transitionProgress * 3f));
             final float newCircleProgress = Easings.easeOutQuad.getInterpolation(transitionProgress);
             if (oldCircleProgress > 0f) {
-                canvas.drawCircle(transitionThumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius * oldCircleProgress, outerPaint1);
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(
+                    canvas, transitionThumbX + selectorWidth / 2f, y + thumbSize / 2f, currentRadius * oldCircleProgress, outerPaint1.getColor(), oldCircleProgress, pressed
+                );
             }
-            canvas.drawCircle(thumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius * newCircleProgress, outerPaint1);
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(
+                canvas, thumbX + selectorWidth / 2f, y + thumbSize / 2f, currentRadius * newCircleProgress, outerPaint1.getColor(), newCircleProgress, pressed
+            );
         } else {
-            canvas.drawCircle(thumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius, outerPaint1);
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(
+                canvas, thumbX + selectorWidth / 2f, y + thumbSize / 2f, currentRadius, outerPaint1.getColor(), 1f, pressed
+            );
         }
 
         drawTimestampLabel(canvas);

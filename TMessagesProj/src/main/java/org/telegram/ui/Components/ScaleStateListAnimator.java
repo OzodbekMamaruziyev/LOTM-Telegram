@@ -18,19 +18,38 @@ public class ScaleStateListAnimator {
         }
 
         AnimatorSet pressedAnimator = new AnimatorSet();
-        pressedAnimator.playTogether(
-                ObjectAnimator.ofFloat(view, View.SCALE_X, 1f - scale),
-                ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f - scale)
-        );
-        pressedAnimator.setDuration(80);
-
         AnimatorSet defaultAnimator = new AnimatorSet();
-        defaultAnimator.playTogether(
-                ObjectAnimator.ofFloat(view, View.SCALE_X, 1f),
-                ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f)
-        );
-        defaultAnimator.setInterpolator(new OvershootInterpolator(tension));
-        defaultAnimator.setDuration(350);
+        if (org.telegram.ui.liquidglass.LiquidGlassJellyAnimator.isJellyEnabled()) {
+            final float s = Math.max(scale, 0.055f);
+            pressedAnimator.playTogether(
+                    ObjectAnimator.ofFloat(view, View.SCALE_X, 1f + s * 0.45f),
+                    ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f - s * 1.35f)
+            );
+            pressedAnimator.setDuration(85);
+
+            ObjectAnimator releaseX = ObjectAnimator.ofFloat(view, View.SCALE_X, 1f);
+            releaseX.setDuration(380);
+            releaseX.setInterpolator(new OvershootInterpolator(tension * 1.45f));
+
+            ObjectAnimator releaseY = ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f);
+            releaseY.setDuration(450);
+            releaseY.setInterpolator(new OvershootInterpolator(tension * 1.65f));
+
+            defaultAnimator.playTogether(releaseX, releaseY);
+        } else {
+            pressedAnimator.playTogether(
+                    ObjectAnimator.ofFloat(view, View.SCALE_X, 1f - scale),
+                    ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f - scale)
+            );
+            pressedAnimator.setDuration(80);
+
+            defaultAnimator.playTogether(
+                    ObjectAnimator.ofFloat(view, View.SCALE_X, 1f),
+                    ObjectAnimator.ofFloat(view, View.SCALE_Y, 1f)
+            );
+            defaultAnimator.setInterpolator(new OvershootInterpolator(tension));
+            defaultAnimator.setDuration(350);
+        }
 
         StateListAnimator scaleStateListAnimator = new StateListAnimator();
 

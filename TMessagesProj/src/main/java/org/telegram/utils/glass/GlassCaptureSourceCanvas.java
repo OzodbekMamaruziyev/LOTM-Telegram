@@ -48,9 +48,9 @@ public class GlassCaptureSourceCanvas {
             GlassFadeBlurredDrawable.GlassFadeDownsampledSource {
     }
 
-    private static final int GLASS_DOWNSAMPLE = 5;
+    private static final int GLASS_DOWNSAMPLE = 2;
     private static final ColorFilter IDENTITY_FILTER = new ColorMatrixColorFilter(new ColorMatrix());
-    private static final int FROSTED_GLASS_DOWNSAMPLE = 10;
+    private static final int FROSTED_GLASS_DOWNSAMPLE = 8;
 
     private final ArrayList<Position> positions = new ArrayList<>();
 
@@ -372,7 +372,7 @@ public class GlassCaptureSourceCanvas {
             renderNode = new RenderNode("cap-" + index);
             renderNode.setUseCompositingLayer(true, null);
             renderNodeGlass = new RenderNode("glass-" + index);
-            renderNodeGlass.setRenderEffect(RenderNodeEffects.getSaturationX3RenderEffect());
+            renderNodeGlass.setRenderEffect(RenderNodeEffects.getSaturationX2RenderEffect());
             renderNodeGlassFrosted = new RenderNode("glass-frosted-" + index);
             renderNodeFiltered = new RenderNode("filtered-" + index);
             renderNodeFiltered.setRenderEffect(RenderEffect.createColorFilterEffect(IDENTITY_FILTER));
@@ -411,9 +411,28 @@ public class GlassCaptureSourceCanvas {
 
         private float glassRadius;
         private float frostedGlassRadius;
+        private int lastPrefsRevision = -1;
 
         private int glassOffsetX, glassOffsetY;
         private int frostedGlassOffsetX, frostedGlassOffsetY;
+
+        private void syncGlassBlurEffect() {
+            final int rev = org.telegram.ui.liquidglass.LiquidGlassPreferences.currentRevision();
+            if (lastPrefsRevision == rev && glassDownsample > 0) {
+                return;
+            }
+            lastPrefsRevision = rev;
+            glassRadius = blurRadiusForDownsample(
+                dpf2(org.telegram.ui.liquidglass.LiquidGlassPreferences.liveGlassBlurDp()),
+                Math.max(1, glassDownsample)
+            );
+            if (glassRadius > 0.5f) {
+                renderNode.setRenderEffect(RenderEffect.createBlurEffect(
+                    glassRadius, glassRadius, Shader.TileMode.CLAMP));
+            } else {
+                renderNode.setRenderEffect(null);
+            }
+        }
 
         public void setDownsamples(
                 int glassDownsample,
@@ -422,9 +441,8 @@ public class GlassCaptureSourceCanvas {
         ) {
             if (this.glassDownsample != glassDownsample) {
                 this.glassDownsample = glassDownsample;
-                glassRadius = blurRadiusForDownsample(dpf2(7), glassDownsample);
-                renderNode.setRenderEffect(RenderEffect.createBlurEffect(
-                        glassRadius, glassRadius, Shader.TileMode.CLAMP));
+                lastPrefsRevision = -1;
+                syncGlassBlurEffect();
             }
             if (this.frostedGlassDownsample != frostedGlassDownsample) {
                 this.frostedGlassDownsample = frostedGlassDownsample;
@@ -464,6 +482,7 @@ public class GlassCaptureSourceCanvas {
         }
 
         public void capture(IBlur3Capture capture, boolean frostedFiltered, int rootWidth, int rootHeight) {
+            syncGlassBlurEffect();
             final int padding = blurPadding(glassRadius, glassDownsample)
                     + blurPadding(frostedGlassRadius, frostedGlassDownsample)
                     + normalizationDownsample / 2 + 1;
@@ -492,7 +511,12 @@ public class GlassCaptureSourceCanvas {
             recordingCanvas.translate(
                     -normalizedPositionGlassWithOffset.left,
                     -normalizedPositionGlassWithOffset.top);
-            capture.capture(recordingCanvas, normalizedPositionGlassWithOffset);
+            org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.enterBlurCapture();
+            try {
+                capture.capture(recordingCanvas, normalizedPositionGlassWithOffset);
+            } finally {
+                org.telegram.ui.liquidglass.LiquidGlassProgressiveBlurOverlay.exitBlurCapture();
+            }
             recordingCanvas.restore();
             renderNode.endRecording();
 

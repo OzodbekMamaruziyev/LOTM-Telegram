@@ -405,6 +405,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private ImageView actionBarBackButton;
     private Drawable actionBarBackButtonDrawableDeafult;
     private Drawable actionBarBackButtonDrawableGlass;
+    private BlurredBackgroundDrawable actionBarMenuGlassDrawable;
+    private BlurredBackgroundDrawable videoControlsGlassDrawable;
+    private int lastGlassBlurRevision = -1;
     private boolean isActionBarVisible = true;
     private boolean isPhotosListViewVisible;
     private AnimatorSet actionBarAnimator;
@@ -3125,6 +3128,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
+            org.telegram.ui.liquidglass.LiquidGlassTouchJellyDispatcher.onRootViewTouch(this, ev);
             textSelectionHelper.getOverlayView(getContext()).checkCancelAction(ev);
             if (textSelectionHelper.isInSelectionMode()) {
                 if (textSelectionHelper.getOverlayView(getContext()).onTouchEvent(ev)) {
@@ -3603,8 +3607,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     } else {
                         extraWidth = 0;
                     }
-
-                    videoPlayerSeekbar.setSize((int) (getMeasuredWidth() - dp(2 + 14) - value - extraWidth), getMeasuredHeight());
+                    final int padSum = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? dp(14 + 18) : dp(2 + 14);
+                    videoPlayerSeekbar.setSize((int) (getMeasuredWidth() - padSum - value - extraWidth), getMeasuredHeight());
                 });
 
         public VideoPlayerControlFrameLayout(@NonNull Context context) {
@@ -3617,7 +3621,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (progress < 1f) {
                 return false;
             }
-            if (videoPlayerSeekbar.onTouch(event.getAction(), event.getX() - dp(2), event.getY())) {
+            final int touchPad = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? dp(14) : dp(2);
+            if (videoPlayerSeekbar.onTouch(event.getAction(), event.getX() - touchPad, event.getY())) {
                 getParent().requestDisallowInterceptTouchEvent(true);
                 videoPlayerSeekbarView.invalidate();
                 return true;
@@ -3645,19 +3650,20 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             int extraWidth;
             ignoreLayout = true;
+            final boolean useGlassPad = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
             LayoutParams layoutParams = (LayoutParams) videoPlayerTime.getLayoutParams();
             if (parentWidth > parentHeight) {
                 if (exitFullscreenButton.getVisibility() != VISIBLE) {
                     exitFullscreenButton.setVisibility(VISIBLE);
                 }
                 extraWidth = dp(48);
-                layoutParams.rightMargin = dp(47);
+                layoutParams.rightMargin = useGlassPad ? dp(52) : dp(47);
             } else {
                 if (exitFullscreenButton.getVisibility() != INVISIBLE) {
                     exitFullscreenButton.setVisibility(INVISIBLE);
                 }
                 extraWidth = 0;
-                layoutParams.rightMargin = dp(12);
+                layoutParams.rightMargin = useGlassPad ? dp(18) : dp(12);
             }
             ignoreLayout = false;
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -3682,12 +3688,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
 
             int size = (int) Math.ceil(videoPlayerTime.getPaint().measureText(String.format(Locale.ROOT, "%1$s / %1$s", durationStr)));
+            final int padSum = useGlassPad ? dp(14 + 18) : dp(2 + 14);
             timeSpring.cancel();
             if (lastTimeWidth != 0 && timeValue.getValue() != size) {
                 timeSpring.getSpring().setFinalPosition(size);
                 timeSpring.start();
             } else {
-                videoPlayerSeekbar.setSize(getMeasuredWidth() - dp(2 + 14) - size - extraWidth, getMeasuredHeight());
+                videoPlayerSeekbar.setSize(getMeasuredWidth() - padSum - size - extraWidth, getMeasuredHeight());
                 timeValue.setValue(size);
             }
             lastTimeWidth = size;
@@ -3720,6 +3727,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         private void onProgressChanged(float progress) {
             videoPlayerTime.setAlpha(progress);
             exitFullscreenButton.setAlpha(progress);
+            if (videoControlsGlassDrawable != null) {
+                videoControlsGlassDrawable.setAlpha((int) (255 * Utilities.clamp(progress, 1f, 0f)));
+                invalidate();
+            }
             if (seekBarTransitionEnabled) {
                 videoPlayerTime.setPivotX(videoPlayerTime.getWidth());
                 videoPlayerTime.setPivotY(videoPlayerTime.getHeight());
@@ -4874,15 +4885,19 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             public void draw(@NonNull Canvas canvas, float left, float top, float right, float bottom) {
                 canvas.save();
                 canvas.clipRect(left, top, right, bottom);
-                drawCaptionBlur(canvas, blur, 0xFF262626, 0x33000000, false, true, true);
-                canvas.drawColor(0x26000000);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                    drawCaptionBlur(canvas, blur, 0x00000000, 0x00000000, false, true, true, true);
+                } else {
+                    drawCaptionBlur(canvas, blur, 0xFF262626, 0x33000000, false, true, true);
+                    canvas.drawColor(0x26000000);
+                }
                 canvas.restore();
             }
         };
         glassAttachedViews = new ReferenceList<>();
         iBlur3BlurredDrawables = new ReferenceList<>();
         iBlur3FactoryFrostedLiquidGlass = new BlurredBackgroundDrawableViewFactory(blurredBackgroundSource);
-        // iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
+        iBlur3FactoryFrostedLiquidGlass.setLiquidGlassEffectAllowed(true);
         iBlur3FactoryFrostedLiquidGlass.setSourceRootView(new ViewPositionWatcher(containerView), containerView);
         iBlur3FactoryFrostedLiquidGlass.setLinkedViewsRef(glassAttachedViews);
 
@@ -4957,7 +4972,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         actionBar.setOverlayTitleAnimation(true);
         actionBar.setTitleColor(0xffffffff);
         actionBar.setSubtitleColor(0xffffffff);
-        actionBar.setBackgroundColor(Theme.ACTION_BAR_PHOTO_VIEWER_COLOR);
+        actionBar.setBackgroundColor(org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? 0 : Theme.ACTION_BAR_PHOTO_VIEWER_COLOR);
         actionBar.setOccupyStatusBar(isStatusBarVisible());
         actionBar.setItemsBackgroundColor(Theme.ACTION_BAR_WHITE_SELECTOR_COLOR, false);
         actionBar.setItemsColor(Color.WHITE, false);
@@ -5877,7 +5892,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         videoItem = menu.addItem(gallery_menu_quality, videoItemIcon = new ChooseQualityLayout.QualityIcon(activityContext, R.drawable.video_settings, new DarkThemeResourceProvider()));
         videoItemIcon.setCallback(videoItem.getIconView());
-        videoItem.getPopupLayout().setSwipeBackForegroundColor(0xff222222);
+        final boolean useGlassMenus = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
+        final int popupGlassFg = useGlassMenus ? 0xC8121214 : 0xff222222;
+        final int popupGlassGap = useGlassMenus ? 0x33FFFFFF : 0xff181818;
+        videoItem.getPopupLayout().setSwipeBackForegroundColor(popupGlassFg);
         videoItem.getPopupLayout().swipeBackGravityRight = true;
         videoItem.getPopupLayout().setFitItems(true);
         videoItem.setMenuXOffset(dp(3));
@@ -5886,7 +5904,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         speedItem.setStops(new float[]{0.5f, 1.0f, 1.5f, 2.0f, 2.5f});
         speedItem.setMinimumWidth(AndroidUtilities.dp(196));
         speedItem.setDrawShadow(false);
-        speedItem.setBackgroundColor(0xff222222);
+        speedItem.setBackgroundColor(useGlassMenus ? 0 : 0xff222222);
         speedItem.setTextColor(0xffffffff);
         speedItem.setLabel(LocaleController.getString(R.string.VideoPlayerSpeed));
         speedItem.setOnValueChange((value, isFinal) -> {
@@ -5895,7 +5913,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         });
         videoItem.getPopupLayout().addView(speedItem, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44));
         speedGap = videoItem.addColoredGap();
-        speedGap.setColor(0xff181818);
+        speedGap.setColor(popupGlassGap);
         videoItem.getPopupLayout().addView(chooseSpeedLayout = new SpeedButtonsLayout(activityContext, this::chooseSpeed));
         videoQualityLayout = new LinearLayout(activityContext);
         videoQualityLayout.setOrientation(LinearLayout.VERTICAL);
@@ -5932,7 +5950,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             castItem.addView(castItemButton, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
         }
 
-        videoItem.redrawPopup(0xf9222222);
+        videoItem.redrawPopup(useGlassMenus ? 0xC8121214 : 0xf9222222);
         videoItem.setOnMenuDismiss(byClick -> checkProgress(0, false, false));
 
         menuItem = menu.addItem(0, R.drawable.media_more);
@@ -5946,7 +5964,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         });
         menuItem.setOnMenuDismiss(byClick -> checkProgress(0, false, false));
 
-        menuItem.getPopupLayout().setSwipeBackForegroundColor(0xff222222);
+        menuItem.getPopupLayout().setSwipeBackForegroundColor(popupGlassFg);
         menuItem.getPopupLayout().swipeBackGravityRight = true;
         menuItem.getPopupLayout().setFitItems(true);
 
@@ -5988,7 +6006,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
         });
         galleryGap = menuItem.addColoredGap();
-        galleryGap.setColor(0xff181818);
+        galleryGap.setColor(popupGlassGap);
         menuItem.addSubItem(gallery_menu_openin, R.drawable.msg_openin, getString(R.string.OpenInExternalApp)).setColors(0xfffafafa, 0xfffafafa);
         pipItem = menuItem.addSubItem(gallery_menu_pip, R.drawable.menu_video_pip, getString(R.string.PipMinimize)).setColors(0xfffafafa, 0xfffafafa);
         // Live Captions, with the speech settings behind a gear on its right (as in a call's menu); shown once the
@@ -6043,7 +6061,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         menuItem.addSubItem(gallery_menu_hide_translation, R.drawable.msg_translate, getString(R.string.HideTranslation)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_delete, R.drawable.msg_delete, getString(R.string.Delete)).setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_cancel_loading, R.drawable.msg_cancel, getString(R.string.StopDownload)).setColors(0xfffafafa, 0xfffafafa);
-        menuItem.redrawPopup(0xf9222222);
+        menuItem.redrawPopup(useGlassMenus ? 0xC8121214 : 0xf9222222);
         menuItem.hideSubItem(gallery_menu_translate);
         menuItem.hideSubItem(gallery_menu_hide_translation);
         setMenuItemIcon(false, true);
@@ -6069,13 +6087,27 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
+                if (!org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                    return;
+                }
             }
         };
-        bottomLayout.setBackgroundColor(0x7f000000);
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            bottomLayout.setBackground(
+                iBlur3FactoryFrostedLiquidGlass.create(bottomLayout)
+                    .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+                    .setRadius(dp(22)).setPadding(dp(6))
+            );
+        } else {
+            bottomLayout.setBackgroundColor(0x7f000000);
+        }
         containerView.addView(bottomLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT));
 
         navigationBar = new View(activityContext);
-        navigationBar.setBackgroundColor((sendPhotoType == SELECT_TYPE_STICKER ? 0xFF000000 : 0x7f000000));
+        navigationBar.setBackgroundColor(
+            sendPhotoType == SELECT_TYPE_STICKER ? 0xFF000000
+                : (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? 0 : 0x7f000000)
+        );
         windowView.addView(navigationBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, navigationBarHeight / AndroidUtilities.density, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
 
         pressedDrawable[0] = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {0x32000000, 0});
@@ -6171,7 +6203,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             fullscreenButton[a].setImageResource(R.drawable.msg_maxvideo);
             fullscreenButton[a].setContentDescription(getString("AccSwitchToFullscreen", R.string.AccSwitchToFullscreen));
             fullscreenButton[a].setScaleType(ImageView.ScaleType.CENTER);
-            fullscreenButton[a].setBackground(Theme.createSelectorDrawable(Theme.ACTION_BAR_WHITE_SELECTOR_COLOR));
+            if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                fullscreenButton[a].setBackground(Blur3Utils.wrapCenteredDrawable(
+                    iBlur3FactoryFrostedLiquidGlass.create(fullscreenButton[a])
+                        .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+                        .setRadius(dp(20)).setPadding(dp(4)), dp(44), dp(44)));
+                ScaleStateListAnimator.apply(fullscreenButton[a]);
+            } else {
+                fullscreenButton[a].setBackground(Theme.createSelectorDrawable(Theme.ACTION_BAR_WHITE_SELECTOR_COLOR));
+            }
             fullscreenButton[a].setVisibility(View.INVISIBLE);
             fullscreenButton[a].setAlpha(1.0f);
             containerView.addView(fullscreenButton[a], LayoutHelper.createFrame(48, 48));
@@ -6260,7 +6300,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         containerView.addView(progressView, LayoutHelper.createFrame(54, 54, Gravity.CENTER));
 
         qualityPicker = new PickerBottomLayoutViewer(parentActivity);
-        qualityPicker.setBackgroundColor(0x7f000000);
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            qualityPicker.setBackground(
+                iBlur3FactoryFrostedLiquidGlass.create(qualityPicker)
+                    .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+                    .setRadius(dp(20)).setPadding(dp(6))
+            );
+        } else {
+            qualityPicker.setBackgroundColor(0x7f000000);
+        }
         qualityPicker.updateSelectedCount(0, false);
         qualityPicker.setTranslationY(dp(120));
         qualityPicker.doneButton.setText(getString("Done", R.string.Done).toUpperCase());
@@ -6299,7 +6347,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         qualityChooseView = new QualityChooseView(parentActivity);
         qualityChooseView.setTranslationY(dp(120));
         qualityChooseView.setVisibility(View.INVISIBLE);
-        qualityChooseView.setBackgroundColor(0x7f000000);
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            qualityChooseView.setBackground(
+                iBlur3FactoryFrostedLiquidGlass.create(qualityChooseView)
+                    .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+                    .setRadius(dp(20)).setPadding(dp(6))
+            );
+        } else {
+            qualityChooseView.setBackgroundColor(0x7f000000);
+        }
         containerView.addView(qualityChooseView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 70, Gravity.LEFT | Gravity.BOTTOM, 0, 0, 0, 48));
 
         Paint pickerBackgroundPaint = new Paint();
@@ -7803,7 +7859,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         tuneItem.setContentDescription(getString("AccDescrPhotoAdjust", R.string.AccDescrPhotoAdjust));
 
         editorDoneLayout = new PickerBottomLayoutViewer(activityContext);
-        editorDoneLayout.setBackgroundColor(0xcc000000);
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            editorDoneLayout.setBackground(
+                iBlur3FactoryFrostedLiquidGlass.create(editorDoneLayout)
+                    .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+                    .setRadius(dp(20)).setPadding(dp(6))
+            );
+        } else {
+            editorDoneLayout.setBackgroundColor(0xcc000000);
+        }
         editorDoneLayout.updateSelectedCount(0, false);
         editorDoneLayout.setVisibility(View.GONE);
         containerView.addView(editorDoneLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.LEFT | Gravity.BOTTOM));
@@ -9554,14 +9618,14 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private void onShowView() {
         if (parentActivity instanceof LaunchActivity) {
             LaunchActivity launchActivity = (LaunchActivity) parentActivity;
-            launchActivity.addOnUserLeaveHintListener(onUserLeaveHintListener);
+            launchActivity.addUserLeaveHintListener(onUserLeaveHintListener);
         }
     }
 
     private void onHideView() {
         if (parentActivity instanceof LaunchActivity) {
             LaunchActivity launchActivity = (LaunchActivity) parentActivity;
-            launchActivity.removeOnUserLeaveHintListener(onUserLeaveHintListener);
+            launchActivity.removeUserLeaveHintListener(onUserLeaveHintListener);
         }
         if (parentFragment != null && parentFragment.getFragmentView() != null) {
             clippingImageProgress = 1f;
@@ -9654,6 +9718,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private void createVideoControlsInterface() {
         videoPlayerControlFrameLayout = new VideoPlayerControlFrameLayout(containerView.getContext());
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            videoControlsGlassDrawable = iBlur3FactoryFrostedLiquidGlass.create(videoPlayerControlFrameLayout)
+                .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+                .setRadius(dp(22)).setPadding(dp(6));
+            videoPlayerControlFrameLayout.setBackground(videoControlsGlassDrawable);
+        }
         containerView.addView(videoPlayerControlFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT));
 
         final VideoPlayerSeekBar.SeekBarDelegate seekBarDelegate = new VideoPlayerSeekBar.SeekBarDelegate() {
@@ -9717,7 +9787,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoPlayerControlFrameLayout.addView(videoPlayerSeekbarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         videoPlayerSeekbar = new VideoPlayerSeekBar(videoPlayerSeekbarView);
-        videoPlayerSeekbar.setHorizontalPadding(dp(2));
+        videoPlayerSeekbar.setHorizontalPadding(org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? dp(14) : dp(2));
         videoPlayerSeekbar.setColors(0x33ffffff, 0x33ffffff, Color.WHITE, Color.WHITE, Color.WHITE, 0x59ffffff);
         videoPlayerSeekbar.setDelegate(seekBarDelegate);
 
@@ -9748,13 +9818,21 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoPlayerTime.setGravity(Gravity.RIGHT | Gravity.TOP);
         videoPlayerTime.setTextSize(14);
         videoPlayerTime.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        videoPlayerControlFrameLayout.addView(videoPlayerTime, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 15, 12, 0));
+        videoPlayerControlFrameLayout.addView(videoPlayerTime, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP, 0, 15, org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? 18 : 12, 0));
 
         exitFullscreenButton = new ImageView(containerView.getContext());
         exitFullscreenButton.setImageResource(R.drawable.msg_minvideo);
         exitFullscreenButton.setContentDescription(getString("AccExitFullscreen", R.string.AccExitFullscreen));
         exitFullscreenButton.setScaleType(ImageView.ScaleType.CENTER);
-        exitFullscreenButton.setBackground(Theme.createSelectorDrawable(Theme.ACTION_BAR_WHITE_SELECTOR_COLOR));
+        if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            exitFullscreenButton.setBackground(Blur3Utils.wrapCenteredDrawable(
+                org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createCircle(0x28FFFFFF),
+                dp(36), dp(36)
+            ));
+            ScaleStateListAnimator.apply(exitFullscreenButton);
+        } else {
+            exitFullscreenButton.setBackground(Theme.createSelectorDrawable(Theme.ACTION_BAR_WHITE_SELECTOR_COLOR));
+        }
         exitFullscreenButton.setVisibility(View.INVISIBLE);
         videoPlayerControlFrameLayout.addView(exitFullscreenButton, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.RIGHT));
         exitFullscreenButton.setOnClickListener(v -> {
@@ -15341,13 +15419,17 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             menuItem.hideSubItem(gallery_menu_translate);
             menuItem.hideSubItem(gallery_menu_hide_translation);
         }
+        final boolean useLiquidGlass = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
         fancyShadows = editing && setAvatarFor == null || sendPhotoType == SELECT_TYPE_STICKER;
-        actionBar.setBackgroundColor(sendPhotoTypeIsPollMedia || fancyShadows || setAvatarFor != null ? 0 : Theme.ACTION_BAR_PHOTO_VIEWER_COLOR);
+        actionBar.setBackgroundColor(useLiquidGlass || sendPhotoTypeIsPollMedia || fancyShadows || setAvatarFor != null ? 0 : Theme.ACTION_BAR_PHOTO_VIEWER_COLOR);
         checkActionBarStyle();
-        actionBarContainer.setTextShadows(fancyShadows);
+        actionBarContainer.setTextShadows(fancyShadows || useLiquidGlass);
         navigationBar.setVisibility(fancyShadows && sendPhotoType != SELECT_TYPE_STICKER ? View.GONE : View.VISIBLE);
         if (currentEditMode == EDIT_MODE_NONE) {
-            navigationBar.setBackgroundColor(fancyShadows ? (sendPhotoType == SELECT_TYPE_STICKER ? 0x66000000 : 0) : (sendPhotoType == SELECT_TYPE_STICKER ? 0xFF000000 : 0x7f000000));
+            navigationBar.setBackgroundColor(
+                fancyShadows ? (sendPhotoType == SELECT_TYPE_STICKER ? 0x66000000 : 0)
+                    : (sendPhotoType == SELECT_TYPE_STICKER ? 0xFF000000 : (useLiquidGlass ? 0 : 0x7f000000))
+            );
         }
         if (title != null) {
             if (animated) {
@@ -15371,19 +15453,30 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             setItemVisible(deleteItem, sendPhotoTypeIsPollMediaEdit, false);
         }
 
-        final boolean needGlass = sendPhotoTypeIsPollMedia;
+        final boolean needGlass = sendPhotoTypeIsPollMedia || org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
         if (needGlass && actionBarBackButtonDrawableGlass == null) {
             actionBarBackButtonDrawableGlass = Blur3Utils.wrapCenteredDrawable(
                 iBlur3FactoryFrostedLiquidGlass.create(actionBarBackButton)
                     .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
                     .setRadius(dp(20)).setPadding(dp(7)), dp(54), dp(54));
         }
+        if (needGlass && menu != null && actionBarMenuGlassDrawable == null) {
+            actionBarMenuGlassDrawable = iBlur3FactoryFrostedLiquidGlass.create(menu)
+                .setColorProvider(BlurredBackgroundProviderImpl.photoViewer(resourcesProvider))
+                .setRadius(dp(20)).setPadding(dp(4));
+        }
         if (needGlass) {
             ScaleStateListAnimator.apply(actionBarBackButton);
             actionBarBackButton.setBackground(actionBarBackButtonDrawableGlass);
+            if (menu != null) {
+                menu.setBackground(actionBarMenuGlassDrawable);
+            }
         } else {
             actionBarBackButton.setStateListAnimator(null);
             actionBarBackButton.setBackground(actionBarBackButtonDrawableDeafult);
+            if (menu != null) {
+                menu.setBackground(null);
+            }
         }
     }
 
@@ -20477,6 +20570,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             canvas = realCanvas;
             renderNode.endRecording();
             canvas.drawRenderNode(renderNode);
+            if (videoPlayer != null && videoPlayer.isPlaying()
+                    && (isActionBarVisible || (videoPlayerControlFrameLayout != null && videoPlayerControlFrameLayout.getVisibility() == View.VISIBLE))) {
+                if (renderNodeGlassed != null) {
+                    renderNodeGlassed.discardDisplayList();
+                }
+                if (renderNodeBlurred != null) {
+                    renderNodeBlurred.discardDisplayList();
+                }
+                for (int i = 0; i < matrixRenderNodes.size(); i++) {
+                    matrixRenderNodes.valueAt(i).discardDisplayList();
+                }
+                if (iBlur3BlurredDrawables != null) {
+                    for (BlurredBackgroundDrawable d : iBlur3BlurredDrawables) {
+                        d.invalidateDisplayList();
+                    }
+                }
+            }
         }
 
         drawFancyShadows(canvas);
@@ -22142,7 +22252,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     public boolean BLUR_RENDERNODE() {
         return !textureViewSkipRender
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH
+            && (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() || SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH)
             && !AndroidUtilities.makingGlobalBlurBitmap;
     }
 
@@ -22153,22 +22263,39 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             return null;
         }
 
-        final float scale = glass ? 3 : 6;
+        final float scale = glass ? 2f : 6f;
         RenderNode renderNodeT = glass ? renderNodeGlassed : renderNodeBlurred;
+        final int glassRev = glass ? org.telegram.ui.liquidglass.LiquidGlassPreferences.currentRevision() : 0;
+        final boolean needEffectUpdate = renderNodeT == null || (glass && lastGlassBlurRevision != glassRev);
 
         if (renderNodeT == null) {
             renderNodeT = new RenderNode("pv_s_blur_" + glass);
-            final float r = DownscaleScrollableNoiseSuppressor.downscaleRadius(dp(glass ? 1.66f : 40), scale);
-            renderNodeT.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP));
             if (glass) {
                 renderNodeGlassed = renderNodeT;
             } else {
                 renderNodeBlurred = renderNodeT;
             }
         }
+        if (needEffectUpdate) {
+            if (glass) {
+                lastGlassBlurRevision = glassRev;
+                final float blurDp = org.telegram.ui.liquidglass.LiquidGlassPreferences.liveGlassBlurDp();
+                if (blurDp > 0.05f) {
+                    final float r = DownscaleScrollableNoiseSuppressor.downscaleRadius(dp(blurDp), scale);
+                    renderNodeT.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP));
+                } else {
+                    renderNodeT.setRenderEffect(null);
+                }
+                matrixRenderNodes.clear();
+            } else {
+                final float r = DownscaleScrollableNoiseSuppressor.downscaleRadius(dp(40), scale);
+                renderNodeT.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP));
+            }
+            renderNodeT.discardDisplayList();
+        }
 
-        final int w = (int) Math.ceil(renderNode.getWidth() / scale);
-        final int h = (int) Math.ceil(renderNode.getHeight() / scale);
+        final int w = Math.max(1, (int) Math.ceil(renderNode.getWidth() / scale));
+        final int h = Math.max(1, (int) Math.ceil(renderNode.getHeight() / scale));
 
         boolean needUpdateDisplayList = !renderNodeT.hasDisplayList();
         needUpdateDisplayList |= renderNodeT.setPosition(0, 0, w, h);
@@ -22176,7 +22303,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (needUpdateDisplayList) {
             Canvas c = renderNodeT.beginRecording();
             c.save();
-            c.scale((float) w / renderNode.getWidth(), (float) h / renderNode.getHeight());
+            c.scale((float) w / Math.max(1, renderNode.getWidth()), (float) h / Math.max(1, renderNode.getHeight()));
             c.drawRenderNode(renderNode);
             c.restore();
             renderNodeT.endRecording();
@@ -22200,6 +22327,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (renderNode == null) {
             renderNode = new RenderNode("pv_mat_" + hash + "_" + glass);
             renderNode.setRenderEffect(RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(colorMatrix)));
+            matrixRenderNodes.put(hash, renderNode);
         }
 
         boolean needUpdateDisplayList = !renderNode.hasDisplayList();
@@ -22219,6 +22347,24 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     public void drawCaptionBlur(Canvas canvas, BlurringShader.StoryBlurDrawer drawer, int bgColor, int overlayColor, boolean clip, boolean allowTransparent, boolean allowCrossfade, boolean glass) {
         if (BLUR_RENDERNODE()) {
+            if (glass && bgColor == 0) {
+                if (!usedSurfaceView && this.renderNode != null && canvas.isHardwareAccelerated()) {
+                    final RenderNode blurred = getRenderNodeBlurred(true);
+                    if (blurred != null) {
+                        canvas.save();
+                        canvas.scale(
+                            (float) this.renderNode.getWidth() / Math.max(1, blurred.getWidth()),
+                            (float) this.renderNode.getHeight() / Math.max(1, blurred.getHeight())
+                        );
+                        canvas.drawRenderNode(blurred);
+                        canvas.restore();
+                    }
+                }
+                if (overlayColor != 0) {
+                    canvas.drawColor(overlayColor);
+                }
+                return;
+            }
             final RenderNode renderNode = getRenderNodeColorMatrix(drawer.colorMatrix, glass);
             final int mBgColor = AndroidUtilities.applyColorMatrix(bgColor, drawer.colorMatrix);
 

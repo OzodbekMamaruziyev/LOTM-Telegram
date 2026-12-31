@@ -677,6 +677,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         return storiesController.hasUnreadStories(dialogId) || (storiesController.hasSelfStories() && storiesController.getDialogListStories().size() <= 3);
     }
 
+    private int lastStoryScrollBlurStep = -1;
+
     Comparator<StoryCell> comparator = (o1, o2) -> o2.position - o1.position;
 
     @Override
@@ -718,6 +720,23 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             }
 
             recyclerListView.setAlpha(1f - Utilities.clamp(collapsedProgress / K, 1f, 0));
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getProgressiveEdgeBlurEnabled()
+                        && collapsedProgress > 0.02f && collapsedProgress < 0.96f) {
+                    final float blurPx = collapsedProgress * collapsedProgress * dp(9);
+                    final int step = Math.round(blurPx * 2f);
+                    if (step != lastStoryScrollBlurStep) {
+                        lastStoryScrollBlurStep = step;
+                        recyclerListView.setRenderEffect(
+                                step >= 1 ? android.graphics.RenderEffect.createBlurEffect(step * 0.5f, step * 0.5f, Shader.TileMode.CLAMP) : null
+                        );
+                    }
+                } else if (lastStoryScrollBlurStep != 0) {
+                    lastStoryScrollBlurStep = 0;
+                    recyclerListView.setRenderEffect(null);
+                }
+            }
             overscrollSelectedPosition = -1;
             if (overscrollProgress != 0) {
                 int minPosition = -1;
@@ -1008,6 +1027,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             globalCancelable = null;
         }
         statusDrawable.detach();
+        if (android.os.Build.VERSION.SDK_INT >= 31 && recyclerListView != null && lastStoryScrollBlurStep != 0) {
+            lastStoryScrollBlurStep = 0;
+            recyclerListView.setRenderEffect(null);
+        }
     }
 
     @Override
@@ -1707,7 +1730,9 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             }
 
             canvas.save();
-            canvas.scale(bounceScale, bounceScale, cx, cy);
+            float jx = params.buttonBounce != null ? params.buttonBounce.getJellyScaleX(0.055f) : 1f;
+            float jy = params.buttonBounce != null ? params.buttonBounce.getJellyScaleY(0.055f) : 1f;
+            canvas.scale(bounceScale * jx, bounceScale * jy, cx, cy);
             if (radialProgress == null) {
                 radialProgress = DialogStoriesCell.this.radialProgress;
             }
@@ -2074,6 +2099,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             listViewMini.setVisibility(View.INVISIBLE);
             recyclerListView.setVisibility(View.VISIBLE);
         } else if (currentState == COLLAPSED_STATE) {
+            if (android.os.Build.VERSION.SDK_INT >= 31 && lastStoryScrollBlurStep != 0) {
+                lastStoryScrollBlurStep = 0;
+                recyclerListView.setRenderEffect(null);
+            }
             listViewMini.setVisibility(View.VISIBLE);
             recyclerListView.setVisibility(View.INVISIBLE);
             layoutManager.scrollToPositionWithOffset(0,  0);

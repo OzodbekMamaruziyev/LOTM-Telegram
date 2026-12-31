@@ -975,7 +975,15 @@ public class ReactionsLayoutInBubble {
                 canvas.drawPath(tagPath, paint);
             } else {
                 canvas.drawRoundRect(rectF, r, r, paint);
+                if (paint.getAlpha() > 16) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, rectF, r, Theme.isCurrentThemeDark(), paint.getAlpha() / 255f, false);
+                }
             }
+        }
+
+        private long liquidRippleStartMs = 0L;
+        void triggerLiquidRipple() {
+            liquidRippleStartMs = android.os.SystemClock.uptimeMillis();
         }
 
         protected boolean isOutOwner() {
@@ -1149,6 +1157,38 @@ public class ReactionsLayoutInBubble {
             }
             final boolean particlesEnabled = particles != null && LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_REACTIONS);
             drawRoundRect(canvas, AndroidUtilities.rectTmp, rad, paint);
+            if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                if (isTag) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas, AndroidUtilities.rectTmp, rad, Theme.isCurrentThemeDark(),
+                        alpha * (choosen ? 0.72f : 0.40f), bounceScale < 0.96f
+                    );
+                } else if (choosen || bounceScale < 0.96f) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                        canvas, AndroidUtilities.rectTmp, rad, Theme.isCurrentThemeDark(),
+                        alpha * (choosen ? 0.48f : 0.36f), bounceScale < 0.96f
+                    );
+                }
+            }
+            if (liquidRippleStartMs > 0L
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled()) {
+                final float rp = org.telegram.ui.liquidglass.LiquidGlassPaintHelper.computeRippleProgress(
+                    android.os.SystemClock.uptimeMillis() - liquidRippleStartMs, 460L
+                );
+                if (rp < 1f) {
+                    final int rippleColor = choosen ? backgroundColor : Theme.getColor(Theme.key_chats_actionBackground, resourcesProvider);
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                        canvas, AndroidUtilities.rectTmp.centerX(), AndroidUtilities.rectTmp.centerY(),
+                        Math.max(w, height) * 0.95f, rp, rippleColor, Theme.isCurrentThemeDark(), alpha * 0.92f
+                    );
+                    if (parentView != null) {
+                        parentView.invalidate();
+                    }
+                } else {
+                    liquidRippleStartMs = 0L;
+                }
+            }
             if (isTag && drawTagDot()) {
                 Paint paint;
                 if (cutTagCircle) {
@@ -1558,6 +1598,10 @@ public class ReactionsLayoutInBubble {
                 longPressRunnable = null;
             }
             if (pressed && lastSelectedButton != null && event.getAction() == MotionEvent.ACTION_UP) {
+                lastSelectedButton.triggerLiquidRipple();
+                if (parentView != null) {
+                    parentView.invalidate();
+                }
                 didPressReaction(lastSelectedButton.reactionCount, false, event.getX(), eventY);
             }
             pressed = false;

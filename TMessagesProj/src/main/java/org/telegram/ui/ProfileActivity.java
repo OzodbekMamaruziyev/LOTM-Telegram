@@ -1691,9 +1691,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             emoji.attach();
         }
 
+        private final Runnable grayFogInvalidateRunnable = this::invalidate;
+
         @Override
         protected void onDetachedFromWindow() {
             super.onDetachedFromWindow();
+            removeCallbacks(grayFogInvalidateRunnable);
             emoji.detach();
         }
 
@@ -1813,6 +1816,52 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     } else {
                         backgroundPaint.setAlpha((int) (0xFF * progressToGradient));
                         canvas.drawRect(0, 0, getMeasuredWidth(), y1, backgroundPaint);
+                    }
+                }
+                if (y1 > dp(60) && !capturing
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()) {
+                    final float expandT = Utilities.clamp01((y1 - dp(96)) / dp(140));
+                    canvas.save();
+                    canvas.clipRect(0, 0, getMeasuredWidth(), y1);
+                    final float fogCx = avatarContainer != null
+                            ? (avatarContainer.getX() + avatarContainer.getMeasuredWidth() * 0.5f)
+                            : getMeasuredWidth() * 0.5f;
+                    final float fogCy = avatarContainer != null
+                            ? (avatarContainer.getY() + avatarContainer.getMeasuredHeight() * 0.5f)
+                            : y1 * 0.46f;
+                    final float haloR = avatarContainer != null
+                            ? Math.max(dp(44), Math.min(dp(94), avatarContainer.getMeasuredWidth() * avatarContainer.getScaleX() * 0.5f + dp(18)))
+                            : dp(72);
+                    org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
+                            canvas,
+                            getMeasuredWidth(),
+                            y1,
+                            AndroidUtilities.density,
+                            Theme.isCurrentThemeDark(),
+                            0.76f * (1f - mediaHeaderAnimationProgress) * (0.35f + 0.65f * expandT),
+                            expandT > 0.25f,
+                            fogCx,
+                            fogCy,
+                            haloR
+                    );
+                    if (expandT > 0.05f) {
+                        final int bgCol = Theme.getColor(Theme.key_windowBackgroundGray);
+                        final float mistH = Math.min(dp(28), y1 * 0.28f);
+                        backgroundPaint.setShader(new android.graphics.LinearGradient(
+                                0, y1 - mistH, 0, y1,
+                                new int[]{ColorUtils.setAlphaComponent(bgCol, 0), ColorUtils.setAlphaComponent(bgCol, (int) (140 * expandT * (1f - mediaHeaderAnimationProgress)))},
+                                null,
+                                Shader.TileMode.CLAMP
+                        ));
+                        backgroundPaint.setAlpha(255);
+                        canvas.drawRect(0, y1 - mistH, getMeasuredWidth(), y1, backgroundPaint);
+                        backgroundPaint.setShader(null);
+                    }
+                    canvas.restore();
+                    if (isAttachedToWindow()) {
+                        removeCallbacks(grayFogInvalidateRunnable);
+                        postDelayed(grayFogInvalidateRunnable, 33L);
                     }
                 }
                 if (hasEmoji && !capturing) {
@@ -15539,6 +15588,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(225, getString(R.string.SaveToGalleryChannels), "saveToGalleryChannelsRow", getString(R.string.DataSettings), getString(R.string.SaveToGallery), R.drawable.msg2_data, () -> f.presentFragment(new DataSettingsActivity())).withLink("tg://settings/data/save-to-photos/channels"),
 
                     new SearchResult(300, getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))).withLink("tg://settings/appearance/themes"),
+                    new SearchResult(329, "Liquid Glass", getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new org.telegram.ui.liquidglass.LiquidGlassSettingsActivity())),
                     new SearchResult(301, getString(R.string.TextSizeHeader), "textSizeHeaderRow", getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC))).withLink("tg://settings/appearance/text-size"),
                     new SearchResult(302, getString(R.string.ChangeChatBackground), getString(R.string.ChatSettings), R.drawable.msg2_discussion, () -> f.presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_ALL))).withLink("tg://settings/appearance/wallpapers"),
                     new SearchResult(303, getString(R.string.SetColor), null, getString(R.string.ChatSettings), getString(R.string.ChatBackground), R.drawable.msg2_discussion, () -> f.presentFragment(new WallpapersListActivity(WallpapersListActivity.TYPE_COLOR))),

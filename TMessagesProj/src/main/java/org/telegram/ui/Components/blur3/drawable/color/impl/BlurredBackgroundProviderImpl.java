@@ -18,35 +18,53 @@ import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 
 public class BlurredBackgroundProviderImpl {
+    private static float glassAlpha(float baseAlpha) {
+        return org.telegram.ui.liquidglass.LiquidGlassPreferences.computeGlassAlpha(baseAlpha);
+    }
+
+    private static float crystalAlpha(boolean isDark) {
+        return org.telegram.ui.liquidglass.LiquidGlassPreferences.computeCrystalTintAlpha(isDark);
+    }
+
+    private static float menuCrystalAlpha(boolean isDark) {
+        return Math.min(0.85f, crystalAlpha(isDark) + (isDark ? 0.14f : 0.16f));
+    }
+
     public static BlurredBackgroundProvider mainTabs(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTabs, r);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                    return Theme.multAlpha(colorTarget, crystalAlpha(isDark));
+                }
+                final float alpha = glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
+                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0x11000000, 0x06FFFFFF)
-            .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
+            .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+            .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
             .setShadowColor(0x20000000, 0x04FFFFFF)
             .setShadowLayer(dpf2(2.667f), 0, dpf2(0.85f))
-            .setStrokeWidth(dpf2(0.4f), dpf2(0.4f))
+            .setStrokeWidth(dpf2(0.45f), dpf2(0.45f))
             .build();
     }
 
     public static BlurredBackgroundProvider topPanel(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                    return Theme.multAlpha(colorTarget, crystalAlpha(isDark));
+                }
+                final float alpha = glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
+                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0x11000000, 0x06FFFFFF)
-            .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
+            .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+            .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
             .setShadowColor(0x20000000, 0x04FFFFFF)
             .setShadowLayer(dpf2(2.667f), 0, dpf2(0.85f))
-            .setStrokeWidth(dpf2(0.4f), dpf2(0.4f))
+            .setStrokeWidth(dpf2(0.45f), dpf2(0.45f))
             .build();
     }
 
@@ -54,23 +72,26 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                    return Theme.multAlpha(colorTarget, crystalAlpha(isDark));
+                }
+                final float alpha = glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
+                final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0x11000000, 0x06FFFFFF)
-            .setStrokeColorBottom(0x20000000, 0x11FFFFFF)
+            .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+            .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
             .setShadowColor(0x20000000, 0x04FFFFFF)
             .setShadowLayer(dpf2(1.75f), 0, dpf2(0.6f))
-            .setStrokeWidth(dpf2(0.4f), dpf2(0.4f))
+            .setStrokeWidth(dpf2(0.45f), dpf2(0.45f))
             .build();
     }
 
     public static BlurredBackgroundProvider tabsPanelNoShadow(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) ->
-                Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, r), 0.88f))
+                Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, r), org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() ? crystalAlpha(isDark) : glassAlpha(0.88f)))
             .setStrokeColorTop(0, 0)
             .setStrokeColorBottom(0, 0)
             .setShadowColor(0, 0)
@@ -80,12 +101,14 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider emojiViewButton(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
-                    final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                    final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        ? crystalAlpha(isDark)
+                        : glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
                     final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                     return Theme.multAlpha(colorBg, alpha);
                 })
-                .setStrokeColorTop(0xFFFFFFFF, 0x28FFFFFF)
-                .setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
+                .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+                .setStrokeColorBottom(0xFFFFFFFF, 0x24FFFFFF)
                 .setShadowColor(0x40000000, 0)
                 .setShadowLayer(dpf2(11 / 3f), 0, dpf2(2 / 3f))
                 .setStrokeWidth(dpf2(0.5f), dpf2(0.5f))
@@ -114,13 +137,16 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider messageMenuBackground(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
-                    if (!LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)) {
+                    if (!checkBlurEnabled(resourcesProvider)) {
                         return Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground);
                     }
-                    return Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground), isDark ? 0.85f : 0.825f);
+                    final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        ? menuCrystalAlpha(isDark)
+                        : glassAlpha(isDark ? 0.85f : 0.825f);
+                    return Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground), alpha);
                 })
-                .setStrokeColorTop(0x44FFFFFF, 0)
-                .setStrokeColorBottom(0x22FFFFFF, 0)
+                .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+                .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
                 .setShadowColor(0x38000000, 0)
                 .setShadowLayer(dpf2(3.5f), 0, 0)
                 .setStrokeWidth(dpf2(2 / 3f), dpf2(2 / 3f))
@@ -129,10 +155,14 @@ public class BlurredBackgroundProviderImpl {
 
     public static BlurredBackgroundProvider scrimMenuBackground(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
-            .setBackgroundColor((r, isDark) ->
-                Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r), isDark ? 0.85f : 0.825f))
-            .setStrokeColorTop(0x44FFFFFF, 0)
-            .setStrokeColorBottom(0x22FFFFFF, 0)
+            .setBackgroundColor((r, isDark) -> {
+                final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    ? menuCrystalAlpha(isDark)
+                    : glassAlpha(isDark ? 0.85f : 0.825f);
+                return Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r), alpha);
+            })
+            .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+            .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
             .setShadowColor(0x26000000, 0)
             .setShadowLayer(dpf2(4f), 0, 0)
             .setStrokeWidth(dpf2(2 / 3f), dpf2(2 / 3f))
@@ -142,15 +172,17 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider attachMenuSearch(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
-                    final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                    final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        ? crystalAlpha(isDark)
+                        : glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
                     final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                     return Theme.multAlpha(colorBg, alpha);
                 })
-                .setStrokeColorTop(0x17000000, 0x17FFFFFF)
-                .setStrokeColorBottom(0x17000000, 0x17FFFFFF)
+                .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+                .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
                 .setShadowColor(0x11000000, 0x04FFFFFF)
                 .setShadowLayer(dpf2(2), 0, dpf2(1 / 3f))
-                .setStrokeWidth(dpf2(0.4f), dpf2(0.4f))
+                .setStrokeWidth(dpf2(0.45f), dpf2(0.45f))
                 .build();
     }
 
@@ -171,12 +203,14 @@ public class BlurredBackgroundProviderImpl {
                         return ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_chat_messagePanelBackground, r), 255);
                     }
 
-                    final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                    final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        ? crystalAlpha(isDark)
+                        : glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
                     final int colorBg = Theme.getColor(Theme.key_chat_messagePanelBackground, r);
                     return Theme.multAlpha(colorBg, alpha);
                 })
-                .setStrokeColorTop(0xFFFFFFFF, 0x28FFFFFF)
-                .setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
+                .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+                .setStrokeColorBottom(0xFFFFFFFF, 0x24FFFFFF)
                 .setShadowColor(0x20000000, 0)
                 //.setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
                 .setStrokeWidth(dpf2(0.5f), dpf2(0.5f))
@@ -232,12 +266,14 @@ public class BlurredBackgroundProviderImpl {
                             Theme.key_actionBarDefault : Theme.key_chat_topPanelBackground, r), 255);
                     }
 
-                    final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                    final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        ? crystalAlpha(isDark)
+                        : glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
                     final int colorBg = Theme.getColor(Theme.key_chat_topPanelBackground, r);
                     return Theme.multAlpha(colorBg, alpha);
                 })
-                .setStrokeColorTop(0xFFFFFFFF, 0x20FFFFFF)
-                .setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
+                .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+                .setStrokeColorBottom(0xFFFFFFFF, 0x24FFFFFF)
                 .setShadowColor(0x20000000, 0)
                 //.setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
                 .setStrokeWidth(dpf2(0.55f), dpf2(0.55f))
@@ -253,13 +289,16 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider simpleActionBar(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.80f;
-                final int colorBg = Theme.getColor(Theme.key_windowBackgroundGray, r);
                 final int colorTarget = Theme.getColor(Theme.key_windowBackgroundWhite, r);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                    return Theme.multAlpha(colorTarget, crystalAlpha(isDark));
+                }
+                final float alpha = glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.80f);
+                final int colorBg = Theme.getColor(Theme.key_windowBackgroundGray, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0xFFFFFFFF, 0x20FFFFFF)
-            .setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
+            .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+            .setStrokeColorBottom(0xFFFFFFFF, 0x24FFFFFF)
             .setShadowColor(0x16333333, 0)
             .setShadowLayer(dpf2(24 / 3f), 0, dpf2(7f / 3f))
             .setStrokeWidth(dpf2(0.55f), dpf2(0.55f))
@@ -269,8 +308,13 @@ public class BlurredBackgroundProviderImpl {
     /** A frosted sheet over the content, e.g. the list over the map: the content shows through its blur. */
     public static BlurredBackgroundProvider frostedSheet(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
-            .setBackgroundColor((r, isDark) -> Theme.multAlpha(Theme.getColor(Theme.key_dialogBackground, r), isDark ? 0.82f : 0.78f))
-            .setStrokeColorTop(0xFFFFFFFF, 0x20FFFFFF)
+            .setBackgroundColor((r, isDark) -> {
+                final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    ? menuCrystalAlpha(isDark)
+                    : glassAlpha(isDark ? 0.82f : 0.78f);
+                return Theme.multAlpha(Theme.getColor(Theme.key_dialogBackground, r), alpha);
+            })
+            .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
             .setStrokeColorBottom(0, 0)
             .setShadowColor(0x16333333, 0)
             .setShadowLayer(dpf2(24 / 3f), 0, -dpf2(2f / 3f))
@@ -286,7 +330,9 @@ public class BlurredBackgroundProviderImpl {
                             Theme.key_actionBarDefault : Theme.key_chat_topPanelBackground, r), 255);
                 }
 
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    ? crystalAlpha(isDark)
+                    : glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
                 final int colorBg = Theme.getColor(Theme.key_chat_topPanelBackground, r);
                 return Theme.multAlpha(colorBg, alpha);
             })
@@ -316,14 +362,12 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider bulletin(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    ? crystalAlpha(isDark)
+                    : glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
                 final int colorBg = Theme.getColor(Theme.key_undo_background, r);
                 return Theme.multAlpha(colorBg, alpha);
             })
-            //.setStrokeColorTop(0xFFFFFFFF, 0x28FFFFFF)
-            //.setStrokeColorBottom(0xFFFFFFFF, 0x14FFFFFF)
-            //.setShadowColor(0x20000000, 0)
-            //.setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
             .setStrokeWidth(dpf2(0.5f), dpf2(0.5f))
             .build();
     }
@@ -332,13 +376,16 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider hint(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.82f : 0.76f;
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                    return Theme.multAlpha(isDark ? 0xFF111111 : 0xFF282828, menuCrystalAlpha(isDark));
+                }
+                final float alpha = glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.82f : 0.76f);
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = 0xFF282828;
                 return isDark ? Theme.multAlpha(0xFF111111, 0.9f) : solveSrcColor(colorBg, colorTarget, alpha);
             })
-            .setStrokeColorTop(0x33FFFFFF, 0x33FFFFFF)
-            .setStrokeColorBottom(0x1AFFFFFF, 0x1AFFFFFF)
+            .setStrokeColorTop(0x50FFFFFF, 0x50FFFFFF)
+            .setStrokeColorBottom(0x24FFFFFF, 0x24FFFFFF)
             .setShadowColor(0x30333333, 0x30000000)
             .setShadowLayer(dpf2(6f), 0, 0)
             .setStrokeWidth(1, 1)
@@ -352,13 +399,16 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider inputFieldShareAlert(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
-                    final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
-                    final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                     final int colorTarget = Theme.getColor(Theme.key_chat_messagePanelBackground, r);
+                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                        return Theme.multAlpha(colorTarget, crystalAlpha(isDark));
+                    }
+                    final float alpha = glassAlpha(LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f);
+                    final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                     return solveSrcColor(colorBg, colorTarget, alpha);
                 })
-                .setStrokeColorTop(0x28FFFFFF, 0x28FFFFFF)
-                .setStrokeColorBottom(0x14FFFFFF, 0x14FFFFFF)
+                .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+                .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
                 .setShadowColor(0x20000000, 0)
                 .setShadowLayer(dpf2(10 / 3f), 0, dpf2(2 / 3f))
                 .setStrokeWidth(dpf2(1), dpf2(2 / 3f))
@@ -368,32 +418,52 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider photoViewer(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
+                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                        return Theme.multAlpha(
+                            0xFF1C1C1E,
+                            org.telegram.ui.liquidglass.LiquidGlassPreferences.computeCrystalTintAlpha(true) * 0.48f
+                        );
+                    }
                     final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
                     final int colorBg = 0xFF000000;
                     final int colorTarget = 0xFF1A1A1A;
                     return 0; // solveSrcColor(colorBg, colorTarget, alpha);
                 })
-                .setStrokeColorTop(0x28FFFFFF, 0x28FFFFFF)
-                .setStrokeColorBottom(0x14FFFFFF, 0x14FFFFFF)
-                .setStrokeWidth(dpf2(2 / 3f), dpf2(2 / 3f))
+                .setStrokeColorTop(0x52FFFFFF, 0x52FFFFFF)
+                .setStrokeColorBottom(0x1CFFFFFF, 0x1CFFFFFF)
+                .setShadowColor(0x36000000, 0x36000000)
+                .setShadowLayer(dpf2(6f), 0, dpf2(1.5f))
+                .setStrokeWidth(dpf2(0.67f), dpf2(0.55f))
                 .build();
     }
 
     public static BlurredBackgroundProvider photoViewerMenu(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
-                .setBackgroundColor((r, isDark) -> 0x40000000)
-                .setStrokeColorTop(0x28FFFFFF, 0x28FFFFFF)
-                .setStrokeColorBottom(0x14FFFFFF, 0x14FFFFFF)
-                .setStrokeWidth(dpf2(2 / 3f), dpf2(2 / 3f))
+                .setBackgroundColor((r, isDark) -> {
+                    if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+                        return Theme.multAlpha(
+                            0xFF141416,
+                            org.telegram.ui.liquidglass.LiquidGlassPreferences.computeCrystalTintAlpha(true) * 1.05f
+                        );
+                    }
+                    return 0x40000000;
+                })
+                .setStrokeColorTop(0x52FFFFFF, 0x52FFFFFF)
+                .setStrokeColorBottom(0x1CFFFFFF, 0x1CFFFFFF)
+                .setStrokeWidth(dpf2(0.67f), dpf2(0.55f))
                 .build();
     }
 
     public static BlurredBackgroundProvider premiumButton(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
-            .setBackgroundColor((r, isDark) ->
-                Theme.multAlpha(Theme.getColor(Theme.key_dialogBackground, r), 0.78f))
-            .setStrokeColorTop(0xFFFFFFFF, 0x20FFFFFF)
-            .setStrokeColorBottom(0, 0x20FFFFFF)
+            .setBackgroundColor((r, isDark) -> {
+                final float alpha = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                    ? menuCrystalAlpha(isDark)
+                    : glassAlpha(0.78f);
+                return Theme.multAlpha(Theme.getColor(Theme.key_dialogBackground, r), alpha);
+            })
+            .setStrokeColorTop(0xFFFFFFFF, 0x50FFFFFF)
+            .setStrokeColorBottom(0x40FFFFFF, 0x24FFFFFF)
             .setShadowColor(0x48000000, 0x04FFFFFF)
             .setShadowLayer(dpf2(2 / 3f), 0, 0)
             .setStrokeWidth(dpf2(0.67f), dpf2(0.67f))
@@ -402,11 +472,11 @@ public class BlurredBackgroundProviderImpl {
 
     public static BlurredBackgroundProvider shadow(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
-            .setStrokeColorTop(0, 0x28FFFFFF)
-            .setStrokeColorBottom(0, 0x14FFFFFF)
+            .setStrokeColorTop(0, 0x50FFFFFF)
+            .setStrokeColorBottom(0, 0x24FFFFFF)
             .setShadowColor(0x30000000, 0x04FFFFFF)
             .setShadowLayer(dpf2(12 / 3f), 0, dpf2(1 / 3f))
-            .setStrokeWidth(dpf2(0.4f), dpf2(0.4f))
+            .setStrokeWidth(dpf2(0.45f), dpf2(0.45f))
             .build();
     }
 
@@ -445,6 +515,9 @@ public class BlurredBackgroundProviderImpl {
     }
 
     public static boolean checkBlurEnabled(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+        if (LiteMode.isBlurSupported() && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()) {
+            return true;
+        }
         final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         final boolean isLight = !isDark;
         boolean blurEnabled = SharedConfig.chatBlurEnabled();

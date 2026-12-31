@@ -8,6 +8,7 @@ uniform float thickness;
 uniform float refract_index;
 uniform float refract_intensity;
 uniform float4 foreground_color_premultiplied;
+uniform float2 light_dir;
 // the arrow: its height, the radius of its tip, of the fillets at the edge, the half width of the stripe it changes
 uniform float4 arrow;
 // xy: the point of the edge on its axis, from the center; zw: the direction out of the body
@@ -73,26 +74,70 @@ half4 srcOver(half4 src, half4 dst) {
 half4 main(in float2 fragCoord) {
   float2 p = fragCoord - center;
   half sdRaw = sdShape(p);
-  float2 uv = fragCoord;
   // past the edge the lens goes on as at the edge: the outline clips it, but a downsampled glass is upscaled over it
   half sd = min(sdRaw, 0.0);
   half sdX = sdShape(p + float2(1.0, 0.0));
   half sdY = sdShape(p + float2(0.0, 1.0));
+  half2 g = half2(sdX - sdRaw, sdY - sdRaw);
+  half gLen = length(g);
+  half2 n2 = gLen > 0.0001 ? g / gLen : half2(0.0, -1.0);
 
-  half n_cos = max(thickness + sd, 0.0) / thickness;
-  half n_cos2 = n_cos * n_cos;
-  half n_sin = sqrt(1.0 - n_cos2);
-  half3 normal = normalize(half3((sdX - sdRaw) * n_cos, (sdY - sdRaw) * n_cos, n_sin));
+  half safeThick = max(thickness, 1.0);
+  half d = clamp(-sd, 0.0, safeThick);
+  half edgeT = 1.0 - (d / safeThick);
+  half bevelCurve = edgeT * edgeT * (3.0 - 2.0 * edgeT);
 
-  half3 refract_vec = refract(half3(0.0, 0.0, -1.0), normal, 1.0 / refract_index);
-  half h = sd < -thickness ? thickness : sqrt(sd * (-2.0 * thickness - sd));
-  half refract_length = (h + 8.0 * thickness) / -refract_vec.z;
+  half sinTheta = pow(clamp(edgeT, 0.0, 1.0), 1.32);
+  half cosTheta = sqrt(max(1.0 - sinTheta * sinTheta, 0.06));
+  half3 normal = normalize(half3(n2 * sinTheta, cosTheta));
 
-  uv += refract_vec.xy * refract_length * refract_intensity;
-  // on a small shape the edge samples past the far side: stay within the shape, whatever the grid of a downsampled node
-  // and the arrow
+  half ior = max(refract_index, 1.08);
+  half3 refract_vec = refract(half3(0.0, 0.0, -1.0), normal, 1.0 / ior);
+  half h = sqrt(max(d * (2.0 * safeThick - d), 0.0));
+  half refract_length = (h + 5.2 * safeThick) / max(-refract_vec.z, 0.25);
+
+  float inten = clamp(refract_intensity, 0.0, 1.4);
+  float2 rimShift = float2(refract_vec.xy) * float(refract_length) * inten;
+  float maxShift = float(safeThick) * 1.18;
+  float shiftLen = length(rimShift);
+  if (shiftLen > maxShift && shiftLen > 0.0001) {
+    rimShift *= (maxShift / shiftLen);
+  }
+
+  // Convex magnifying-glass (lupa) interior pull
+  float2 lupaPull = -p * (0.045 * clamp(refract_intensity, 0.0, 1.2) * (1.0 - float(edgeT) * 0.35));
+  float2 uv = fragCoord + rimShift + lupaPull;
+
+  // Stay within the shape and arrow bounds, whatever the grid of a downsampled node
   float2 tip = arrow_axis.zw * arrow.x;
-  uv = clamp(uv, center - size + 0.5 + min(tip, 0.0), center + size - 0.5 + max(tip, 0.0));
+  float2 minB = center - size + 0.5 + min(tip, 0.0);
+  float2 maxB = max(center + size - 0.5 + max(tip, 0.0), minB + float2(0.5));
+  float2 caOff = float2(n2) * float(safeThick) * (0.06 * float(bevelCurve) * clamp(refract_intensity, 0.3, 1.3));
 
-  return srcOver(half4(foreground_color_premultiplied), img.eval(uv));
+  half4 sR = img.eval(clamp(uv - caOff, minB, maxB));
+  half4 sG = img.eval(clamp(uv, minB, maxB));
+  half4 sB = img.eval(clamp(uv + caOff, minB, maxB));
+  half3 bgRgb = half3(sR.r, sG.g, sB.b);
+  half bgA = max(sG.a, max(sR.a, sB.a));
+
+  half4 comp = srcOver(half4(foreground_color_premultiplied), half4(bgRgb, bgA));
+
+  half specScale = half(clamp(refract_intensity, 0.25, 1.4));
+  half absorption = 0.14 * smoothstep(0.55, 0.96, edgeT) * specScale;
+  half3 col = comp.rgb * (1.0 - absorption);
+
+  half2 lightDir = length(light_dir) > 0.001 ? normalize(half2(light_dir)) : half2(0.0, -1.0);
+  half rimBand = smoothstep(max(safeThick * 0.16, 1.4), 0.0, -sd);
+  half ndlKey = max(dot(n2, lightDir), 0.0);
+  half ndlKick = max(dot(n2, -lightDir), 0.0);
+  half specKey = pow(max(ndlKey, 0.0001), 2.8) * 0.24 * rimBand * specScale;
+  half specKick = pow(max(ndlKick, 0.0001), 3.6) * 0.12 * rimBand * specScale;
+  half fresnel = pow(max(edgeT, 0.0001), 3.6) * 0.10 * specScale;
+  half hairline = (1.0 - smoothstep(0.0, max(safeThick * 0.09, 0.9), abs(sd + 0.55))) * (0.09 + 0.18 * ndlKey) * specScale;
+  half3 caRim = half3(0.012, 0.012, 0.014) * rimBand * specScale;
+
+  half rimAlpha = clamp(specKey + specKick + hairline, 0.0, 1.0);
+  half outA = max(comp.a, rimAlpha);
+  half3 outRgb = clamp(col + half3(specKey + specKick + fresnel * 0.55 * rimBand + hairline * 0.85) + caRim, 0.0, outA);
+  return half4(outRgb, outA);
 }

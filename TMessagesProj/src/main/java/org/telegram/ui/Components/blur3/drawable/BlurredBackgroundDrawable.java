@@ -425,8 +425,8 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         boolean hasPadding;
 
         int liquidThickness;
-        float liquidIntensity = 0.75f;
-        float liquidIndex = 1.5f;
+        float liquidIntensity = 0.95f;
+        float liquidIndex = 1.38f;
 
         float strokeWidthTop;
         float strokeWidthBottom;
@@ -755,6 +755,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
     @Override
     protected void onGlassSettingsChanged(GlassSettings glassSettings) {
         implInvalidated = true;
+        invalidateDisplayList();
         // the tint depends on them too
         updateColors();
         invalidateSelf();
@@ -829,6 +830,26 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
         impl.draw(canvas, drawn);
         drawRim(canvas, getAlpha() / 255f);
+        if (!boundProps.hasArrow() && (!isLiquidGlassEffectEnabled() || impl != renderNodeImpl)
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled() && getAlpha() > 16) {
+            final Rect r = boundProps.boundsWithPadding;
+            final float a = getAlpha() / 255f;
+            final boolean dark = Theme.isCurrentThemeDark();
+            if (inAppKeyboardOptimization) {
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawTopGlassEdge(
+                    canvas, r.left, r.top, r.right, boundProps.radii[0], dark, a * 0.78f
+                );
+            } else if (!boundProps.radiiAreSame) {
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassPathOverlay(
+                    canvas, boundProps.path, r, dark, a * 0.56f
+                );
+            } else {
+                org.telegram.messenger.AndroidUtilities.rectTmp.set(r);
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(
+                    canvas, org.telegram.messenger.AndroidUtilities.rectTmp, boundProps.radii[0], dark, a * 0.56f, false
+                );
+            }
+        }
     }
 
     private static GlassSource softwareSource(GlassSource source) {
@@ -1266,7 +1287,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 final RectF body = boundProps.body;
                 final int thickness = Math.max(Math.min(
                     boundProps.liquidThickness <= 0 ? dp(11) : boundProps.liquidThickness,
-                    (int) (Math.min(body.width(), body.height()) / 5)), 1);
+                    (int) (Math.min(body.width(), body.height()) * 0.28f)), 1);
 
                 if (boundProps.hasArrow()) {
                     // the stripe the arrow changes, with the lens' band past its fillets, but clear of the corners
@@ -1280,12 +1301,14 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 } else {
                     liquidGlassEffect.clearArrow();
                 }
+                final float rimScale = org.telegram.ui.liquidglass.LiquidGlassPreferences.effectiveSpecularStrength();
+                final float resolvedIntensity = MathUtils.clamp(boundProps.liquidIntensity * rimScale, 0.2f, 1.4f);
                 liquidGlassEffect.update(
                     body.width(), body.height(),
                     body.left - b.left, body.top - b.top,
                     boundProps.shaderRadii[0], boundProps.shaderRadii[2], boundProps.shaderRadii[4], boundProps.shaderRadii[6],
                     thickness,
-                    boundProps.liquidIntensity,
+                    resolvedIntensity,
                     boundProps.liquidIndex,
                     backgroundColor,
                     originX - sL, originY - sT,

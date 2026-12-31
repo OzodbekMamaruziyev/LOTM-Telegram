@@ -90,6 +90,10 @@ public class Switch extends View implements Theme.Colorable {
     private Theme.ResourcesProvider resourcesProvider;
 
     private int overrideColorProgress;
+    private final org.telegram.ui.liquidglass.LiquidGlassViewLens switchWaterDropLens = new org.telegram.ui.liquidglass.LiquidGlassViewLens();
+    private final RectF switchLensRect = new RectF();
+    private final Paint switchBasePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private long lastToggleBoostMs = 0L;
 
     public interface OnCheckedChangeListener {
         void onCheckedChanged(Switch view, boolean isChecked);
@@ -272,6 +276,7 @@ public class Switch extends View implements Theme.Colorable {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
+        switchWaterDropLens.discard();
     }
 
     public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
@@ -286,6 +291,7 @@ public class Switch extends View implements Theme.Colorable {
         if (checked != isChecked) {
             isChecked = checked;
             if (attachedToWindow && animated) {
+                lastToggleBoostMs = android.os.SystemClock.uptimeMillis();
                 animateToCheckedState(checked);
             } else {
                 cancelCheckAnimator();
@@ -382,12 +388,19 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
 
-        int width = AndroidUtilities.dp(31);
-        int thumb = AndroidUtilities.dp(20);
-        int x = (getMeasuredWidth() - width) / 2;
-        float y = (getMeasuredHeight() - AndroidUtilities.dpf2(14)) / 2;
-        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
+        final boolean glassOn = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled();
+        final float trackW = glassOn
+            ? Math.min(AndroidUtilities.dp(36), Math.max(AndroidUtilities.dp(31), getMeasuredWidth() - AndroidUtilities.dp(4)))
+            : AndroidUtilities.dp(31);
+        final float trackH = glassOn
+            ? Math.min(AndroidUtilities.dpf2(17f), Math.max(AndroidUtilities.dpf2(14f), getMeasuredHeight() - AndroidUtilities.dp(4)))
+            : AndroidUtilities.dpf2(14f);
+        final float xF = (getMeasuredWidth() - trackW) * 0.5f;
+        final float yF = (getMeasuredHeight() - trackH) * 0.5f;
+        final float thumbPad = trackH * 0.5f;
+        int tx = Math.round(xF + thumbPad + (trackW - thumbPad * 2f) * progress);
         int ty = getMeasuredHeight() / 2;
+        final float thumbBaseR = glassOn ? (trackH * 0.54f) : AndroidUtilities.dpf2(8.5f);
 
 
         int color1;
@@ -407,6 +420,7 @@ public class Switch extends View implements Theme.Colorable {
         int alpha;
         int color;
 
+        int glassTrackColor = 0;
         for (int a = 0; a < 2; a++) {
             if (a == 1 && overrideColorProgress == 0) {
                 continue;
@@ -450,9 +464,13 @@ public class Switch extends View implements Theme.Colorable {
             paint.setColor(color);
             paint2.setColor(color);
 
-            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            rectF.set(xF, yF, xF + trackW, yF + trackH);
+            if (a == 0) {
+                glassTrackColor = color;
+            } else {
+                canvasToDraw.drawRoundRect(rectF, trackH * 0.5f, trackH * 0.5f, paint);
+                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            }
 
             if (a == 0 && rippleDrawable != null) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
@@ -497,9 +515,90 @@ public class Switch extends View implements Theme.Colorable {
             green = (int) (g1 + (g2 - g1) * colorProgress);
             blue = (int) (b1 + (b2 - b1) * colorProgress);
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
-            paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
+            int thumbCol = ((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff);
+            paint.setColor(thumbCol);
 
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            if (a == 0) {
+                rectF.set(xF, yF, xF + trackW, yF + trackH);
+                final boolean useHwWaterDrop = overrideColorProgress == 0
+                    && org.telegram.ui.liquidglass.LiquidGlassViewLens.shouldUseHardwareAgslLens(
+                        Build.VERSION.SDK_INT,
+                        canvasToDraw.isHardwareAccelerated(),
+                        glassOn
+                    );
+                if (useHwWaterDrop) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawLiquidGlassSwitchTrack(
+                        canvasToDraw, rectF, glassTrackColor, AndroidUtilities.density
+                    );
+                    final float travelLift = (float) Math.sin(Math.max(0f, Math.min(1f, progress)) * Math.PI);
+                    final long nowMs = android.os.SystemClock.uptimeMillis();
+                    final long elapsedToggle = lastToggleBoostMs > 0L ? (nowMs - lastToggleBoostMs) : 9999L;
+                    final float boostLift = elapsedToggle < 360L ? (1f - elapsedToggle / 360f) : 0f;
+                    final float targetLift = Math.max(Math.max(travelLift, boostLift), (isPressed() || drawRipple) ? 1.0f : 0.0f);
+
+                    final float stretch = 1f + 0.30f * targetLift;
+                    final float halfW = thumbBaseR * (1.12f * stretch);
+                    final float halfH = thumbBaseR * (1f + 0.10f * targetLift);
+                    final boolean stillAnim = switchWaterDropLens.stepTracking(tx - halfW, tx + halfW, targetLift, nowMs);
+                    final float curLift = switchWaterDropLens.getCurrentLift();
+                    switchWaterDropLens.currentBounds(
+                        switchLensRect,
+                        ty - halfH,
+                        ty + halfH,
+                        0f,
+                        0f,
+                        1f,
+                        Math.max(3f, getMeasuredWidth() - 1f)
+                    );
+                    final float lensR = switchLensRect.height() * 0.5f;
+                    final float pearlAlpha = org.telegram.ui.liquidglass.LiquidGlassViewLens.computeSwitchDropletAlpha(curLift);
+                    final int glassTrackSnapshot = glassTrackColor;
+                    final int pearlColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                        androidx.core.graphics.ColorUtils.blendARGB(thumbCol, Color.WHITE, 0.36f),
+                        Math.round(pearlAlpha * 255f)
+                    );
+                    final boolean isDark = Theme.isCurrentThemeDark();
+                    switchWaterDropLens.drawRefractiveLens(
+                        canvasToDraw,
+                        Math.max(2, getMeasuredWidth()),
+                        Math.max(2, getMeasuredHeight()),
+                        switchLensRect,
+                        lensR,
+                        AndroidUtilities.density,
+                        isDark,
+                        Math.max(0.45f, curLift),
+                        1.0f,
+                        Math.max(0.65f, curLift),
+                        1.35f,
+                        srcCanvas -> {
+                            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawLiquidGlassSwitchTrack(
+                                srcCanvas, rectF, glassTrackSnapshot, AndroidUtilities.density
+                            );
+                            switchBasePaint.setColor(pearlColor);
+                            srcCanvas.drawRoundRect(switchLensRect, lensR, lensR, switchBasePaint);
+                            return kotlin.Unit.INSTANCE;
+                        }
+                    );
+                    if (stillAnim || boostLift > 0.01f) {
+                        postInvalidateOnAnimation();
+                    }
+                } else {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawLiquidGlassSwitch(
+                        canvasToDraw,
+                        rectF,
+                        tx,
+                        ty,
+                        thumbBaseR,
+                        glassTrackColor,
+                        thumbCol,
+                        progress,
+                        isPressed() || drawRipple,
+                        AndroidUtilities.density
+                    );
+                }
+            } else {
+                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            }
 
             if (a == 0) {
                 if (iconDrawable != null) {

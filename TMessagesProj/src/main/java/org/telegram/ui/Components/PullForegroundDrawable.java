@@ -101,6 +101,8 @@ public class PullForegroundDrawable {
     private boolean willDraw;
 
     private boolean isOut;
+    private boolean snapHapticFired;
+    private long snapRippleStartMs;
 
     private float touchSlop;
 
@@ -315,6 +317,18 @@ public class PullForegroundDrawable {
             }
         }
 
+        final boolean useLiquidPull = org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                && org.telegram.ui.liquidglass.LiquidGlassPreferences.getMetaballAnimationsEnabled();
+        final float pullClamped = Math.max(0f, Math.min(1f, getPullProgress()));
+
+        if (animateToColorize && !snapHapticFired && useLiquidPull && cell != null) {
+            snapHapticFired = true;
+            snapRippleStartMs = android.os.SystemClock.uptimeMillis();
+            cell.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK, android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+        } else if (getPullProgress() < 0.45f) {
+            snapHapticFired = false;
+        }
+
         if (visibleHeight > diameter + smallMargin * 2) {
             paintSecondary.setAlpha((int) ((1f - outProgressHalf) * 0.4f * startPullProgress * 255));
             if (header) {
@@ -322,7 +336,28 @@ public class PullForegroundDrawable {
             } else {
                 rectF.set(startPadding, cell.getHeight() - visibleHeight + smallMargin - overscroll, startPadding + diameter, cell.getHeight() - smallMargin);
             }
-            canvas.drawRoundRect(rectF, radius, radius, paintSecondary);
+            if (useLiquidPull && !header && !animateToColorize) {
+                final float topAnchorY = rectF.top + radius * 0.72f;
+                final float topAnchorR = radius * (0.72f - 0.18f * pullClamped);
+                final float botOrbR = radius * (0.94f + 0.14f * pullClamped);
+                org.telegram.ui.liquidglass.LiquidGlassMetaballRenderer.drawLiquidBridge(
+                    canvas,
+                    smallCircleX,
+                    topAnchorY,
+                    topAnchorR,
+                    smallCircleX,
+                    smallCircleY,
+                    botOrbR,
+                    AndroidUtilities.dp(58),
+                    Theme.getColor(backgroundColorKey),
+                    Theme.isCurrentThemeDark(),
+                    AndroidUtilities.density,
+                    (1f - outProgressHalf) * startPullProgress
+                );
+            } else {
+                canvas.drawRoundRect(rectF, radius, radius, paintSecondary);
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOverlayOnly(canvas, rectF, radius, Theme.isCurrentThemeDark(), (1f - outProgressHalf) * startPullProgress, false);
+            }
         }
 
         if (header) {
@@ -334,8 +369,49 @@ public class PullForegroundDrawable {
             smallCircleY -= (cell.getMeasuredHeight() - AndroidUtilities.dp(41)) * outProgress;
         }
         if (outProgress == 0f || isTopic) {
-            paintWhite.setAlpha((int) (startPullProgress * 255 * (1f - outProgress)));
-            canvas.drawCircle(smallCircleX, smallCircleY, radius, paintWhite);
+            float orbAlpha = startPullProgress * (1f - outProgress);
+            if (snapRippleStartMs > 0L && useLiquidPull) {
+                final float srp = org.telegram.ui.liquidglass.LiquidGlassPaintHelper.computeRippleProgress(
+                    android.os.SystemClock.uptimeMillis() - snapRippleStartMs, 480L
+                );
+                if (srp < 1f) {
+                    org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                        canvas, smallCircleX, smallCircleY, radius * 3.4f, srp,
+                        paintBackgroundAccent.getColor(), Theme.isCurrentThemeDark(), orbAlpha
+                    );
+                    cell.invalidate();
+                } else {
+                    snapRippleStartMs = 0L;
+                }
+            }
+            if (pullProgress > 0.35f && outProgress < 0.5f) {
+                float tensionProgress = Math.max(0.02f, Math.min(0.96f, (pullProgress - 0.35f) / 0.65f));
+                org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawWaterTouchRipple(
+                    canvas,
+                    smallCircleX,
+                    smallCircleY,
+                    radius * 2.15f,
+                    tensionProgress,
+                    animateToColorize ? paintBackgroundAccent.getColor() : Theme.getColor(backgroundColorKey),
+                    Theme.isCurrentThemeDark(),
+                    (1f - outProgress * 2f) * 0.85f
+                );
+            }
+            paintWhite.setAlpha((int) (orbAlpha * 255));
+            canvas.save();
+            if (useLiquidPull && !animateToColorize) {
+                canvas.scale(1f - 0.08f * pullClamped, 1f + 0.12f * pullClamped, smallCircleX, smallCircleY);
+            }
+            org.telegram.ui.liquidglass.LiquidGlassPaintHelper.drawGlassOrb(
+                canvas,
+                smallCircleX,
+                smallCircleY,
+                radius,
+                paintWhite.getColor(),
+                orbAlpha,
+                pullProgress > 0.78f
+            );
+            canvas.restore();
 
             int ih = arrowDrawable.getIntrinsicHeight();
             int iw = arrowDrawable.getIntrinsicWidth();

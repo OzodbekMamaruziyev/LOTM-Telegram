@@ -45,6 +45,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -103,10 +104,12 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     private ViewPager viewPager;
     private BottomPagesView bottomPages;
     private TextView switchLanguageTextView;
-    private GradientDrawable startMessagingButtonBackground;
+    private org.telegram.ui.liquidglass.LiquidGlassButtonDrawable startMessagingButtonBackground;
+    private org.telegram.ui.liquidglass.LiquidGlassButtonDrawable switchLanguageButtonBackground;
     private TextView startMessagingButton;
     private FrameLayout frameLayout2;
     private FrameLayout frameContainerView;
+    private ImageView lotmEmblemView;
 
     private RLottieDrawable darkThemeDrawable;
 
@@ -154,9 +157,10 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
     @Override
     public View createView(Context context) {
-        logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo).mutate();
-        logoDrawable.setBounds(0, dp(8.666f), dp(115), dp(35));
-        SpannableStringBuilder ssb = new SpannableStringBuilder(LocaleController.getString(R.string.Page1Title));
+        logoDrawable = context.getResources().getDrawable(R.drawable.lotm_wordmark).mutate();
+        logoDrawable.setBounds(0, dp(6f), dp(122), dp(38f));
+        logoDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.SRC_IN));
+        SpannableStringBuilder ssb = new SpannableStringBuilder("LOTM");
         ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         titles[0] = ssb;
 
@@ -172,6 +176,51 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         int themeMargin = 4;
         frameContainerView = new FrameLayout(context) {
+            private final Runnable introFogTick = () -> {
+                if (isAttachedToWindow()) {
+                    invalidate();
+                }
+            };
+
+            {
+                setWillNotDraw(false);
+            }
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (org.telegram.ui.liquidglass.LiquidGlassPreferences.isEnabled()
+                        && org.telegram.ui.liquidglass.LiquidGlassPreferences.getLotmGrayFogEnabled()) {
+                    final float fogCx = frameLayout2 != null
+                            ? (frameLayout2.getX() + frameLayout2.getMeasuredWidth() * 0.5f)
+                            : getMeasuredWidth() * 0.5f;
+                    final float fogCy = frameLayout2 != null
+                            ? (frameLayout2.getY() + frameLayout2.getMeasuredHeight() * 0.5f)
+                            : getMeasuredHeight() * 0.34f;
+                    org.telegram.ui.liquidglass.LotmGrayFogRenderer.drawGrayFog(
+                            canvas,
+                            getMeasuredWidth(),
+                            getMeasuredHeight() * 0.78f,
+                            AndroidUtilities.density,
+                            Theme.isCurrentThemeDark(),
+                            1.0f,
+                            true,
+                            fogCx,
+                            fogCy,
+                            dp(124)
+                    );
+                    if (isAttachedToWindow()) {
+                        removeCallbacks(introFogTick);
+                        postDelayed(introFogTick, 33L);
+                    }
+                }
+            }
+
+            @Override
+            protected void onDetachedFromWindow() {
+                super.onDetachedFromWindow();
+                removeCallbacks(introFogTick);
+            }
 
             @Override
             protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
@@ -249,7 +298,44 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
         frameContainerView.addView(frameLayout2, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 0, 78, 0, 0));
 
         TextureView textureView = new TextureView(context);
+        textureView.setAlpha(0f);
         frameLayout2.addView(textureView, LayoutHelper.createFrame(ICON_WIDTH_DP, ICON_HEIGHT_DP, Gravity.CENTER));
+        lotmEmblemView = new ImageView(context);
+        lotmEmblemView.setImageResource(R.drawable.lotm_intro_emblem);
+        lotmEmblemView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        frameLayout2.addView(lotmEmblemView, LayoutHelper.createFrame(184, 184, Gravity.CENTER));
+        ValueAnimator breathAnim = ValueAnimator.ofFloat(0.96f, 1.04f);
+        breathAnim.setDuration(2600);
+        breathAnim.setRepeatMode(ValueAnimator.REVERSE);
+        breathAnim.setRepeatCount(ValueAnimator.INFINITE);
+        breathAnim.addUpdateListener(anim -> {
+            if (lotmEmblemView != null) {
+                float s = (float) anim.getAnimatedValue();
+                lotmEmblemView.setScaleX(s);
+                lotmEmblemView.setScaleY(s);
+            }
+        });
+        breathAnim.start();
+        lotmEmblemView.setOnClickListener(v -> {
+            breathAnim.pause();
+            v.animate().cancel();
+            v.animate()
+                    .scaleX(1.12f)
+                    .scaleY(0.90f)
+                    .setDuration(110L)
+                    .withEndAction(() -> v.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(380L)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator(2.2f))
+                            .withEndAction(() -> {
+                                if (v.isAttachedToWindow()) {
+                                    breathAnim.resume();
+                                }
+                            })
+                            .start())
+                    .start();
+        });
         textureView.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
             @Override
             public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surface, int width, int height) {
@@ -303,6 +389,13 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             public void onPageScrolled(int position, float positionOffset, int positionOffsetPixels) {
                 bottomPages.setPageOffset(position, positionOffset);
 
+                if (lotmEmblemView != null) {
+                    float page0Alpha = position == 0 ? (1f - Math.min(1f, Math.abs(positionOffset) * 1.4f)) : 0f;
+                    lotmEmblemView.setAlpha(page0Alpha);
+                    lotmEmblemView.setVisibility(page0Alpha > 0.01f ? View.VISIBLE : View.INVISIBLE);
+                    textureView.setAlpha(1f - page0Alpha);
+                }
+
                 float width = viewPager.getMeasuredWidth();
                 if (width == 0) {
                     return;
@@ -333,7 +426,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             }
         });
 
-        startMessagingButtonBackground = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, null);
+        startMessagingButtonBackground = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(getThemedColor(Theme.key_featuredStickers_addButton), dp(24));
         startMessagingButton = new TextView(context) {
             private final CellFlickerDrawable cellFlickerDrawable = new CellFlickerDrawable(); {
                 cellFlickerDrawable.drawFrame = false;
@@ -372,7 +465,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
                 }
             }
         };
-        ScaleStateListAnimator.apply(startMessagingButton, .02f, 1.2f);
+        ScaleStateListAnimator.apply(startMessagingButton, .055f, 2.0f);
         startMessagingButton.setText(LocaleController.getString(R.string.StartMessaging));
         startMessagingButton.setGravity(Gravity.CENTER);
         startMessagingButton.setTypeface(AndroidUtilities.bold());
@@ -394,8 +487,14 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
 
         switchLanguageTextView = new TextView(context);
         switchLanguageTextView.setGravity(Gravity.CENTER);
-        switchLanguageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        frameContainerView.addView(switchLanguageTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 30, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 20));
+        switchLanguageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        switchLanguageTextView.setPadding(dp(18), 0, dp(18), 0);
+        switchLanguageButtonBackground = org.telegram.ui.liquidglass.LiquidGlassButtonDrawable.createRounded(
+            Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4), 0.14f), dp(18)
+        );
+        switchLanguageTextView.setBackground(switchLanguageButtonBackground);
+        ScaleStateListAnimator.apply(switchLanguageTextView, .02f, 1.15f);
+        frameContainerView.addView(switchLanguageTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 36, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 18));
         switchLanguageTextView.setOnClickListener(v -> {
             if (startPressed || localeInfo == null) {
                 return;
@@ -963,10 +1062,13 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void updateColors(boolean fromTheme) {
-        startMessagingButtonBackground.setColors(new int[]{getThemedColor(Theme.key_featuredStickers_addButton), getThemedColor(Theme.key_featuredStickers_addButton2)});
+        startMessagingButtonBackground.setColor(getThemedColor(Theme.key_featuredStickers_addButton));
         logoDrawable.setColorFilter(Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultTitle), 0.9f), PorterDuff.Mode.MULTIPLY);
         fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+        if (switchLanguageButtonBackground != null) {
+            switchLanguageButtonBackground.setColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4), 0.14f));
+        }
         startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
         startMessagingButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(24), Color.TRANSPARENT, Theme.getColor(Theme.key_featuredStickers_addButtonPressed)));
         darkThemeDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_featuredStickers_addButton), PorterDuff.Mode.SRC_IN));
@@ -1016,7 +1118,7 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             if (startMessagingButtonBackground != null && (buttonColor1 != lastButtonColor1 || buttonColor2 != lastButtonColor2)) {
                 lastButtonColor1 = buttonColor1;
                 lastButtonColor2 = buttonColor2;
-                startMessagingButtonBackground.setColors(new int[]{buttonColor1, buttonColor2});
+                startMessagingButtonBackground.setColor(buttonColor1);
             }
             final int logoColor = Theme.multAlpha(getThemedColor(Theme.key_actionBarDefaultTitle), 0.9f);
             if (logoDrawable != null && logoColor != lastLogoColor) {
@@ -1026,6 +1128,9 @@ public class IntroActivity extends BaseFragment implements NotificationCenter.No
             fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
             if (switchLanguageTextView != null) {
                 switchLanguageTextView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+            }
+            if (switchLanguageButtonBackground != null) {
+                switchLanguageButtonBackground.setColor(Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4), 0.14f));
             }
             if (startMessagingButton != null) {
                 startMessagingButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
